@@ -1,0 +1,14 @@
+io.flutter.plugins.sharedpreferences.shared_preferences_android-jetified-annotation-experimental-1.1.0-0 C:\Users\abhis\.gradle\caches\8.9\transforms\05b1c74ac141e0bfcaeb25fc0b424453\transformed\jetified-annotation-experimental-1.1.0\res
+io.flutter.plugins.sharedpreferences.shared_preferences_android-jetified-window-java-1.0.0-beta04-1 C:\Users\abhis\.gradle\caches\8.9\transforms\1f4f5bf1240dbef4e5f2716c98a0c587\transformed\jetified-window-java-1.0.0-beta04\res
+io.flutter.plugins.sharedpreferences.shared_preferences_android-core-1.6.0-2 C:\Users\abhis\.gradle\caches\8.9\transforms\34ce7c1e29db8e59dfc3b50015d2eb28\transformed\core-1.6.0\res
+io.flutter.plugins.sharedpreferences.shared_preferences_android-jetified-window-1.0.0-beta04-3 C:\Users\abhis\.gradle\caches\8.9\transforms\5a1b1ac096d36a41308fe77245151dea\transformed\jetified-window-1.0.0-beta04\res
+io.flutter.plugins.sharedpreferences.shared_preferences_android-jetified-datastore-preferences-1.0.0-4 C:\Users\abhis\.gradle\caches\8.9\transforms\61a440090e1d3e690cd457764ba93dd8\transformed\jetified-datastore-preferences-1.0.0\res
+io.flutter.plugins.sharedpreferences.shared_preferences_android-jetified-datastore-1.0.0-5 C:\Users\abhis\.gradle\caches\8.9\transforms\63e6317d3d0ef77cedd1dbf39323511b\transformed\jetified-datastore-1.0.0\res
+io.flutter.plugins.sharedpreferences.shared_preferences_android-main-6 C:\Users\abhis\AppData\Local\Pub\Cache\hosted\pub.dev\shared_preferences_android-2.3.2\android\src\main\res
+io.flutter.plugins.sharedpreferences.shared_preferences_android-release-7 C:\Users\abhis\AppData\Local\Pub\Cache\hosted\pub.dev\shared_preferences_android-2.3.2\android\src\release\res
+io.flutter.plugins.sharedpreferences.shared_preferences_android-pngs-8 C:\Users\abhis\Desktop\venkatesh_buildcon\build\shared_preferences_android\generated\res\pngs\release
+io.flutter.plugins.sharedpreferences.shared_preferences_android-resValues-9 C:\Users\abhis\Desktop\venkatesh_buildcon\build\shared_preferences_android\generated\res\resValues\release
+io.flutter.plugins.sharedpreferences.shared_preferences_android-rs-10 C:\Users\abhis\Desktop\venkatesh_buildcon\build\shared_preferences_android\generated\res\rs\release
+io.flutter.plugins.sharedpreferences.shared_preferences_android-mergeReleaseResources-11 C:\Users\abhis\Desktop\venkatesh_buildcon\build\shared_preferences_android\intermediates\incremental\release\mergeReleaseResources\merged.dir
+io.flutter.plugins.sharedpreferences.shared_preferences_android-mergeReleaseResources-12 C:\Users\abhis\Desktop\venkatesh_buildcon\build\shared_preferences_android\intermediates\incremental\release\mergeReleaseResources\stripped.dir
+io.flutter.plugins.sharedpreferences.shared_preferences_android-merged_res-13 C:\Users\abhis\Desktop\venkatesh_buildcon\build\shared_preferences_android\intermediates\merged_res\release

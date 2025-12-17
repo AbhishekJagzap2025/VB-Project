@@ -1,0 +1,34 @@
+{
+    "logs": [
+        {
+            "outputFile": "com.syncfusion.flutter.pdfviewer.syncfusion_flutter_pdfviewer-merged_res-11:/values-am/values-am.xml",
+            "map": [
+                {
+                    "source": "C:\\Users\\abhis\\.gradle\\caches\\8.9\\transforms\\34ce7c1e29db8e59dfc3b50015d2eb28\\transformed\\core-1.6.0\\res\\values-am\\values-am.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endColumns": "100",
+                        "endOffsets": "151"
+                    }
+                }
+            ]
+        },
+        {
+            "outputFile": "com.syncfusion.flutter.pdfviewer.syncfusion_flutter_pdfviewer-mergeReleaseResources-9:/values-am/values-am.xml",
+            "map": [
+                {
+                    "source": "C:\\Users\\abhis\\.gradle\\caches\\8.9\\transforms\\34ce7c1e29db8e59dfc3b50015d2eb28\\transformed\\core-1.6.0\\res\\values-am\\values-am.xml",
+                    "from": {
+                        "startLines": "2",
+                        "startColumns": "4",
+                        "startOffsets": "55",
+                        "endColumns": "100",
+                        "endOffsets": "151"
+                    }
+                }
+            ]
+        }
+    ]
+}

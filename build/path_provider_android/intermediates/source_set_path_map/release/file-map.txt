@@ -1,0 +1,12 @@
+io.flutter.plugins.pathprovider.path_provider_android-jetified-annotation-experimental-1.1.0-0 C:\Users\abhis\.gradle\caches\8.9\transforms\05b1c74ac141e0bfcaeb25fc0b424453\transformed\jetified-annotation-experimental-1.1.0\res
+io.flutter.plugins.pathprovider.path_provider_android-jetified-window-java-1.0.0-beta04-1 C:\Users\abhis\.gradle\caches\8.9\transforms\1f4f5bf1240dbef4e5f2716c98a0c587\transformed\jetified-window-java-1.0.0-beta04\res
+io.flutter.plugins.pathprovider.path_provider_android-core-1.6.0-2 C:\Users\abhis\.gradle\caches\8.9\transforms\34ce7c1e29db8e59dfc3b50015d2eb28\transformed\core-1.6.0\res
+io.flutter.plugins.pathprovider.path_provider_android-jetified-window-1.0.0-beta04-3 C:\Users\abhis\.gradle\caches\8.9\transforms\5a1b1ac096d36a41308fe77245151dea\transformed\jetified-window-1.0.0-beta04\res
+io.flutter.plugins.pathprovider.path_provider_android-main-4 C:\Users\abhis\AppData\Local\Pub\Cache\hosted\pub.dev\path_provider_android-2.2.10\android\src\main\res
+io.flutter.plugins.pathprovider.path_provider_android-release-5 C:\Users\abhis\AppData\Local\Pub\Cache\hosted\pub.dev\path_provider_android-2.2.10\android\src\release\res
+io.flutter.plugins.pathprovider.path_provider_android-pngs-6 C:\Users\abhis\Desktop\venkatesh_buildcon\build\path_provider_android\generated\res\pngs\release
+io.flutter.plugins.pathprovider.path_provider_android-resValues-7 C:\Users\abhis\Desktop\venkatesh_buildcon\build\path_provider_android\generated\res\resValues\release
+io.flutter.plugins.pathprovider.path_provider_android-rs-8 C:\Users\abhis\Desktop\venkatesh_buildcon\build\path_provider_android\generated\res\rs\release
+io.flutter.plugins.pathprovider.path_provider_android-mergeReleaseResources-9 C:\Users\abhis\Desktop\venkatesh_buildcon\build\path_provider_android\intermediates\incremental\release\mergeReleaseResources\merged.dir
+io.flutter.plugins.pathprovider.path_provider_android-mergeReleaseResources-10 C:\Users\abhis\Desktop\venkatesh_buildcon\build\path_provider_android\intermediates\incremental\release\mergeReleaseResources\stripped.dir
+io.flutter.plugins.pathprovider.path_provider_android-merged_res-11 C:\Users\abhis\Desktop\venkatesh_buildcon\build\path_provider_android\intermediates\merged_res\release
