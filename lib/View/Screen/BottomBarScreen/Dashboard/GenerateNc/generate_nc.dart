@@ -1,5 +1,5 @@
+//Updated Code 22/12
 // ignore_for_file: prefer_const_constructors
-
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -81,7 +81,6 @@ class _GenerateNcScreenState extends State<GenerateNcScreen> {
 
   final GenerateNcController controller = Get.put(GenerateNcController());
 
-  
   Future<void> _pickImage(ImageSource source) async {
     //  Limit check
     if (_selectedImages.length >= 5) {
@@ -152,85 +151,205 @@ class _GenerateNcScreenState extends State<GenerateNcScreen> {
     return base64Images;
   }
 
+  // Future<File?> _openPenRemarkEditor(File imageFile) async {
+  //   final GlobalKey<ImagePainterState> painterKey =
+  //       GlobalKey<ImagePainterState>();
+
+  //   // IMPORTANT: capture parent context BEFORE opening dialog
+  //   final parentContext = context;
+
+  //   return await showDialog<File?>(
+  //     context: parentContext,
+  //     barrierDismissible: false,
+  //     builder: (_) {
+  //       return StatefulBuilder(builder: (dialogContext, setState) {
+  //         return Dialog(
+  //           insetPadding: const EdgeInsets.all(10),
+  //           backgroundColor: Colors.white,
+  //           child: Column(
+  //             children: [
+  //               // Header
+  //               Row(
+  //                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  //                 children: [
+  //                   TextButton(
+  //                     onPressed: () {
+  //                       Navigator.of(dialogContext).pop();
+  //                     },
+  //                     child: const Text("Cancel",
+  //                         style: TextStyle(color: Colors.red)),
+  //                   ),
+  //                   const Text(
+  //                     "Pen Remark",
+  //                     style:
+  //                         TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+  //                   ),
+  //                   TextButton(
+  //                     onPressed: () async {
+  //                       try {
+  //                         final bytes =
+  //                             await painterKey.currentState?.exportImage();
+
+  //                         // DO NOT use "context" here
+  //                         // USE dialogContext instead
+  //                         if (bytes != null) {
+  //                           final directory =
+  //                               await getApplicationDocumentsDirectory();
+  //                           final String filePath =
+  //                               '${directory.path}/edited_${DateTime.now().millisecondsSinceEpoch}.png';
+
+  //                           File editedFile = File(filePath);
+  //                           await editedFile.writeAsBytes(bytes);
+
+  //                           Navigator.of(dialogContext).pop(editedFile);
+  //                         } else {
+  //                           Navigator.of(dialogContext).pop(imageFile);
+  //                         }
+  //                       } catch (e) {
+  //                         Navigator.of(dialogContext).pop(imageFile);
+  //                       }
+  //                     },
+  //                     child: const Text("Save",
+  //                         style: TextStyle(color: Colors.blue)),
+  //                   ),
+  //                 ],
+  //               ),
+
+  //               Expanded(
+  //                 child: ImagePainter.file(
+  //                   imageFile,
+  //                   key: painterKey,
+  //                   scalable: true,
+  //                   initialStrokeWidth: 2,
+  //                 ),
+  //               ),
+  //             ],
+  //           ),
+  //         );
+  //       });
+  //     },
+  //   );
+  // }
+  //31/12
   Future<File?> _openPenRemarkEditor(File imageFile) async {
-  final GlobalKey<ImagePainterState> painterKey =
-      GlobalKey<ImagePainterState>();
+    final GlobalKey<ImagePainterState> painterKey =
+        GlobalKey<ImagePainterState>();
 
-  // IMPORTANT: capture parent context BEFORE opening dialog
-  final parentContext = context;
+    bool isSaving = false;
 
-  return await showDialog<File?>(
-    context: parentContext,
-    barrierDismissible: false,
-    builder: (_) {
-      return StatefulBuilder(builder: (dialogContext, setState) {
-        return Dialog(
-          insetPadding: const EdgeInsets.all(10),
-          backgroundColor: Colors.white,
-          child: Column(
-            children: [
-              // Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return await showDialog<File?>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return Dialog(
+              insetPadding: const EdgeInsets.all(10),
+              backgroundColor: Colors.white,
+              child: Column(
                 children: [
-                  TextButton(
-                    onPressed: () {
-                      Navigator.of(dialogContext).pop();
-                    },
-                    child: const Text("Cancel",
-                        style: TextStyle(color: Colors.red)),
+                  // HEADER
+                  Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        TextButton(
+                          onPressed: isSaving
+                              ? null
+                              : () => Navigator.of(dialogContext).pop(),
+                          child: const Text(
+                            "Cancel",
+                            style: TextStyle(color: Colors.red),
+                          ),
+                        ),
+                        const Text(
+                          "Pen Remark",
+                          style: TextStyle(
+                              fontSize: 18, fontWeight: FontWeight.bold),
+                        ),
+                        TextButton(
+                          onPressed: isSaving
+                              ? null
+                              : () async {
+                                  setDialogState(() => isSaving = true);
+
+                                  try {
+                                    final Uint8List? bytes = await painterKey
+                                        .currentState
+                                        ?.exportImage();
+
+                                    if (bytes != null) {
+                                      //  FAST SAVE
+                                      final dir = await getTemporaryDirectory();
+                                      final path =
+                                          '${dir.path}/pen_${DateTime.now().millisecondsSinceEpoch}.jpg';
+
+                                      final File editedFile = File(path);
+                                      await editedFile.writeAsBytes(
+                                        bytes,
+                                        flush: false, // ⚡ faster
+                                      );
+
+                                      Navigator.of(dialogContext)
+                                          .pop(editedFile);
+                                    } else {
+                                      Navigator.of(dialogContext)
+                                          .pop(imageFile);
+                                    }
+                                  } catch (e) {
+                                    Navigator.of(dialogContext).pop(imageFile);
+                                  }
+                                },
+                          child:
+                              // isSaving
+                              //     ? const SizedBox(
+                              //         height: 18,
+                              //         width: 18,
+                              //         child:
+                              //             CircularProgressIndicator(strokeWidth: 2),
+                              //       )
+                              //     :
+                              const Text(
+                            "Save",
+                            style: TextStyle(color: Colors.blue),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const Text(
-                    "Pen Remark",
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                  TextButton(
-                    onPressed: () async {
-                      try {
-                        final bytes =
-                            await painterKey.currentState?.exportImage();
 
-                        // DO NOT use "context" here
-                        // USE dialogContext instead
-                        if (bytes != null) {
-                          final directory =
-                              await getApplicationDocumentsDirectory();
-                          final String filePath =
-                              '${directory.path}/edited_${DateTime.now().millisecondsSinceEpoch}.png';
-
-                          File editedFile = File(filePath);
-                          await editedFile.writeAsBytes(bytes);
-
-                          Navigator.of(dialogContext).pop(editedFile);
-                        } else {
-                          Navigator.of(dialogContext).pop(imageFile);
-                        }
-                      } catch (e) {
-                        Navigator.of(dialogContext).pop(imageFile);
-                      }
-                    },
-                    child:
-                        const Text("Save", style: TextStyle(color: Colors.blue)),
+                  // IMAGE + LOADING OVERLAY
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        ImagePainter.file(
+                          imageFile,
+                          key: painterKey,
+                          scalable: true,
+                          initialStrokeWidth: 2,
+                        ),
+                        if (isSaving)
+                          Container(
+                            color: Colors.black45,
+                            child: const Center(
+                              child: CircularProgressIndicator(
+                                  color: Colors.white),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ],
               ),
-
-              Expanded(
-                child: ImagePainter.file(
-                  imageFile,
-                  key: painterKey,
-                  scalable: true,
-                  initialStrokeWidth: 2,
-                ),
-              ),
-            ],
-          ),
+            );
+          },
         );
-      });
-    },
-  );
-}
-
+      },
+    );
+  }
+//=============================
 
   void _showSnackbar(String message, {bool isSuccess = true}) {
     if (isSuccess) {
@@ -241,7 +360,25 @@ class _GenerateNcScreenState extends State<GenerateNcScreen> {
   }
 
   Future<void> _submitForm() async {
-    if (_formKey.currentState?.validate() ?? false) {
+    // if (_formKey.currentState?.validate() ?? false)
+    //  {
+    if (descriptionController.text.trim().isEmpty) {
+      errorSnackBar(
+        "Error",
+        "Checker/Approver Remark is required",
+      );
+      return;
+    }
+
+    //  Checker/Approver Image validation
+    if (_selectedImages.isEmpty) {
+      errorSnackBar(
+        "Error",
+        "Checker/Approver image is required",
+      );
+      return;
+    }
+    {
       try {
         //String? base64Image = await _uploadImage();
         List<String> base64Images = await _uploadImage();
@@ -277,7 +414,6 @@ class _GenerateNcScreenState extends State<GenerateNcScreen> {
           body['custom_checklist_item'] = null;
         }
 
-        
         var response = await ProjectRepo().ncsubmitbuttonRepo(body: body);
 
         print("NC Submit Response: $response"); // Debug log
@@ -291,10 +427,18 @@ class _GenerateNcScreenState extends State<GenerateNcScreen> {
                 message.isNotEmpty ? message : 'NC submitted successfully');
             // ✅ fetch updated NC data before navigation
             await controller.fetchAllNcData();
-            Navigator.push(
+            //12/12
+            // if (!mounted) return;
+            // Navigator.push(
+            //   context,
+            //   MaterialPageRoute(
+            //       builder: (context) => GenerateNcDetailsScreen()),
+            // );
+            Navigator.pushReplacement(
               context,
               MaterialPageRoute(
-                  builder: (context) => GenerateNcDetailsScreen()),
+                builder: (context) => GenerateNcDetailsScreen(),
+              ),
             );
           } else {
             _showSnackbar(
@@ -481,6 +625,19 @@ class _GenerateNcScreenState extends State<GenerateNcScreen> {
                         controller.getActivityTypelist();
                       });
                     },
+                    // //03/12
+                    // onChanged: (value) {
+                    //   setState(() {
+                    //     selectedActivityType = value;
+                    //     controller.patn_id = controller.ncgenerateactivitytype
+                    //         .firstWhere((e) => e.name == value)
+                    //         .patn_id;
+
+                    //     controller.getActivityTypeCheklistlist();
+                    //   });
+                    // }
+
+//=====================================>
                   ),
                   const SizedBox(height: 16),
                   _buildDropdownField(
@@ -529,7 +686,6 @@ class _GenerateNcScreenState extends State<GenerateNcScreen> {
                       });
                     },
                   ),
-
                   if (isOtherSelected)
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
@@ -551,18 +707,17 @@ class _GenerateNcScreenState extends State<GenerateNcScreen> {
                           ),
                         ),
                       ),
-                    ),             
-
+                    ),
                   SizedBox(height: h * 0.02),
                   _buildDescriptionField(
-                    label: "Description",
+                    label: "Checker/Approver Remarks",
                     hintText: "Add description",
                     controller: descriptionController,
                     maxLine: 2,
                   ),
                   SizedBox(height: h * 0.02),
                   Text(
-                    "Upload Photo:",
+                    "Checker/Approver Images:",
                     style: TextStyle(
                       fontWeight: FontWeight.w500,
                       fontSize: 16,
@@ -592,7 +747,6 @@ class _GenerateNcScreenState extends State<GenerateNcScreen> {
                     ],
                   ),
                   SizedBox(height: 10),
-                  
                   if (_selectedImages.isNotEmpty)
                     SizedBox(
                       height: 160,
@@ -617,7 +771,6 @@ class _GenerateNcScreenState extends State<GenerateNcScreen> {
                                     ),
                                   ),
                                 ),
-                               
                                 Positioned(
                                   right: 5,
                                   top: 5, // 🔹 changed from bottom: 5 to top: 5
@@ -641,26 +794,41 @@ class _GenerateNcScreenState extends State<GenerateNcScreen> {
                         },
                       ),
                     ),
-
                   Padding(
                       padding:
                           EdgeInsets.only(top: h * 0.015, bottom: h * 0.02),
                       child: GestureDetector(
-                        //onTap: _submitForm,
+                        // onTap: () async {
+                        //   setState(() {
+                        //     isLoading = true; // start loading
+                        //   });
+
+                        //   await Future.delayed(Duration(
+                        //       seconds: 2)); // show spinner for 2 seconds
+
+                        //   await _submitForm(); // call your existing submit function
+
+                        //   setState(() {
+                        //     isLoading = false; // stop loading
+                        //   });
+                        // },
+                        //12/12
                         onTap: () async {
+                          // if (!mounted) return;
                           setState(() {
-                            isLoading = true; // start loading
+                            isLoading = true;
                           });
 
-                          await Future.delayed(Duration(
-                              seconds: 2)); // show spinner for 2 seconds
+                          await Future.delayed(const Duration(seconds: 2));
 
-                          await _submitForm(); // call your existing submit function
+                          await _submitForm();
 
+                          //  if (!mounted) return;
                           setState(() {
-                            isLoading = false; // stop loading
+                            isLoading = false;
                           });
                         },
+//===============================>
                         child: isLoading
                             ? Center(
                                 child: CircularProgressIndicator(
@@ -690,7 +858,9 @@ class _GenerateNcScreenState extends State<GenerateNcScreen> {
                       )),
                   GestureDetector(
                     onTap: () {
-                      Navigator.pop(context);
+                      // Navigator.pop(context);
+                      //23/12
+                      Get.back();
                     },
                     child: Container(
                       height:
@@ -796,19 +966,10 @@ class _GenerateNcScreenState extends State<GenerateNcScreen> {
           ),
           child: TextField(
             controller: controller,
+            maxLines: maxLine,
             decoration: InputDecoration(
               hintText: hintText,
-              hintStyle: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w400,
-                color: Colors.grey[600],
-              ),
               border: InputBorder.none,
-            ),
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w400,
-              color: Colors.black,
             ),
           ),
         ),

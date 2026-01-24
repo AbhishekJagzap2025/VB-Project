@@ -32,6 +32,7 @@ class CloseStateNc {
   final String status;
   final String customChecklistItem;
   final String overallRemarks;
+  
 
   CloseStateNc({
     required this.ncId,
@@ -61,7 +62,6 @@ class CloseStateNc {
       'status': status,
       'custom_checklist_item': customChecklistItem,
       'overall_remarks': overallRemarks,
-
     };
   }
 
@@ -70,3 +70,4 @@ class CloseStateNc {
   factory CloseStateNc.fromJson(String source) =>
       CloseStateNc.fromMap(json.decode(source));
 }
+

@@ -186,9 +186,7 @@ class GenerateNcController extends GetxController {
 
     try {
       generateNcactivitiyRes = await ProjectRepo().ncgetactivityRepo(
-          tower_id ?? 0, 
-          flat_id ?? 0, floor_id ?? 0,
-           project_id ?? 0);
+          tower_id ?? 0, flat_id ?? 0, floor_id ?? 0, project_id ?? 0);
 
       if (generateNcactivitiyRes != null &&
           generateNcactivitiyRes!.ncgenerateactivity.isNotEmpty) {
@@ -331,7 +329,17 @@ class GenerateNcController extends GetxController {
       var response = await ProjectRepo().ncfetchalldataRepo();
       if (response is FetchAllNcDataResponseModel &&
           response.status == 'success') {
-        _generateNcFetchResponse = ApiResponse.complete(response.fetchNcData);
+        // _generateNcFetchResponse = ApiResponse.complete(response.fetchNcData);
+        //13/12[All closed nc are deleted]
+        final List<FetchNcData> filteredNcList =
+            (response.fetchNcData ?? []).where((FetchNcData nc) {
+          final status = (nc.status ?? "").toLowerCase();
+          return status != "close" && status != "done";
+        }).toList();
+
+        _generateNcFetchResponse = ApiResponse.complete(filteredNcList);
+
+//========================>
       } else {
         _generateNcFetchResponse =
             ApiResponse.error(message: 'Failed to fetch NC data');
@@ -341,4 +349,13 @@ class GenerateNcController extends GetxController {
           ApiResponse.error(message: "Failed to fetch NC data");
     } finally {}
   }
+}
+
+//NC 01/12
+// generate_nc_controller.dart (top)
+class NCStatus {
+  static const String open = "open"; // checker generated
+  static const String submit = "submit"; // maker submitted to approver
+  static const String approverReject = "approver_reject"; // approver rejected
+  static const String finallyClose = "finally_close"; // if used
 }

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:developer';
+import 'package:venkatesh_buildcon_app/Api/ResponseModel/GenerateNcResponseModel/approver_close_nc_response_model.dart';
 import 'package:venkatesh_buildcon_app/Api/ResponseModel/GenerateNcResponseModel/fetch_allnc_data_model.dart';
 import 'package:venkatesh_buildcon_app/Api/ResponseModel/GenerateNcResponseModel/generate_nc_activity_checklist_res_model.dart';
 import 'package:venkatesh_buildcon_app/Api/ResponseModel/GenerateNcResponseModel/generate_nc_activity_res_model.dart';
@@ -29,6 +30,7 @@ import 'package:venkatesh_buildcon_app/Api/ResponseModel/success_data_res_model.
 import 'package:venkatesh_buildcon_app/Api/Services/api_service.dart';
 import 'package:venkatesh_buildcon_app/View/Constant/shared_prefs.dart';
 import '../Services/base_service.dart';
+import 'package:venkatesh_buildcon_app/Api/ResponseModel/GenerateNcResponseModel/generate_approver_reject_nc_model.dart';
 
 class ProjectRepo {
   Map<String, String> header = {
@@ -803,9 +805,47 @@ class ProjectRepo {
 
 /////fetch all nc data
 
-  Future ncfetchalldataRepo({Map<String, dynamic>? body}) async {
+  // Future ncfetchalldataRepo({Map<String, dynamic>? body}) async {
+  //   var response = await APIService().getResponse(
+  //     url: ApiRouts.ncfetchalldata,
+  //     apiType: APIType.aPost,
+  //     body: {},
+  //     header: header1,
+  //   );
+
+  //   log('FetchAllNcDataResponseModel --- raw response>> $response');
+
+  //   if (response is List && response.isNotEmpty) {
+  //     var firstElement = response[0];
+
+  //     if (firstElement is Map<String, dynamic>) {
+  //       if (firstElement.containsKey('status') &&
+  //           firstElement['status'] == 'error') {
+  //         throw Exception('API Error: ${firstElement['message']}');
+  //       }
+
+  //       FetchAllNcDataResponseModel fetchAllNcDataResponseModel =
+  //           FetchAllNcDataResponseModel.fromJson(firstElement);
+
+  //       log('fetchAllNcDataResponseModel --- response>> $fetchAllNcDataResponseModel');
+
+  //       return fetchAllNcDataResponseModel;
+  //     } else {
+  //       throw Exception(
+  //           'Expected a Map but received a List element that is not a Map');
+  //     }
+  //   } else if (response is String) {
+  //     throw Exception('Expected a Map but received a String: $response');
+  //   } else {
+  //     throw Exception('Invalid response format');
+  //   }
+  // }
+  //26/11 11:47pm
+  Future ncfetchalldataRepo({bool forceRefresh = false}) async {
     var response = await APIService().getResponse(
-      url: ApiRouts.ncfetchalldata,
+      url: forceRefresh
+          ? "${ApiRouts.ncfetchalldata}?nocache=${DateTime.now().millisecondsSinceEpoch}"
+          : ApiRouts.ncfetchalldata,
       apiType: APIType.aPost,
       body: {},
       header: header1,
@@ -822,22 +862,20 @@ class ProjectRepo {
           throw Exception('API Error: ${firstElement['message']}');
         }
 
-        FetchAllNcDataResponseModel fetchAllNcDataResponseModel =
+        FetchAllNcDataResponseModel model =
             FetchAllNcDataResponseModel.fromJson(firstElement);
 
-        log('fetchAllNcDataResponseModel --- response>> $fetchAllNcDataResponseModel');
-
-        return fetchAllNcDataResponseModel;
+        log('fetchAllNcDataResponseModel --- response>> $model');
+        return model;
       } else {
         throw Exception(
             'Expected a Map but received a List element that is not a Map');
       }
-    } else if (response is String) {
-      throw Exception('Expected a Map but received a String: $response');
     } else {
       throw Exception('Invalid response format');
     }
   }
+//===================
 
   ///nc close state
 
@@ -878,7 +916,75 @@ class ProjectRepo {
     }
   }
 
-////////////////////////// Nc routing through notification
+/////////////////Approver Reject NC////
+  Future<dynamic> approverRejectNcRepo({Map<String, dynamic>? map}) async {
+    if (map == null || map.isEmpty) {
+      log('Missing map parameter in Approver Reject API call.');
+      return null;
+    }
+
+    var response = await APIService().getResponse(
+      url: ApiRouts.approverRejectNc,
+      apiType: APIType.aPost,
+      body: map,
+      header: header1,
+    );
+
+    log('approverRejectNcRepo --- raw response >> $response');
+
+    if (response is Map<String, dynamic>) {
+      if (response['status'] == 'error') {
+        log('Error: ${response['message']}');
+        return null;
+      }
+
+      // Convert to model
+      ApproverRejectNcResponseModel model =
+          ApproverRejectNcResponseModel.fromJson(response);
+
+      log("approverRejectNcRepo --- parsed model >> $model");
+      return model;
+    }
+
+    // Unexpected format
+    log("Unexpected response format: $response");
+    return null;
+  }
+
+  ///////////////Approver close NC////
+  //// APPROVER CLOSE NC ////
+  Future<dynamic> approverCloseNcRepo({Map<String, dynamic>? map}) async {
+    if (map == null || map.isEmpty) {
+      log('Missing map parameter in Approver Close API call.');
+      return null;
+    }
+
+    var response = await APIService().getResponse(
+      url: ApiRouts.approverCloseNc, // <<< CREATE THIS ROUTE
+      apiType: APIType.aPost,
+      body: map,
+      header: header1,
+    );
+
+    log("approverCloseNcRepo --- raw response >> $response");
+
+    if (response is Map<String, dynamic>) {
+      if (response['status'] == 'error') {
+        log("Error: ${response['message']}");
+        return null;
+      }
+
+      ApproverCloseNcResponseModel model =
+          ApproverCloseNcResponseModel.fromJson(response);
+
+      return model;
+    }
+
+    log("Unexpected response format: $response");
+    return null;
+  }
+
+  ////////// Nc routing through notification /////////////////
   Future<dynamic> getNotificationRoutingForNc(
       {Map<String, dynamic>? map}) async {
     var response = await APIService().getResponse(
@@ -888,14 +994,22 @@ class ProjectRepo {
       header: header1,
     );
 
-    log('ncRoutingThroughNotificationResponseModel --- response>> $response');
+    print("RAW TYPE: ${response.runtimeType}");
+    print("RAW DATA: $response");
 
-    NcRoutingThroughNotificationResponseModel
-        ncRoutingThroughNotificationResponseModel =
+    /// FIX: If API response is a LIST → extract first element
+    if (response is List) {
+      if (response.isNotEmpty && response.first is Map) {
+        response = response.first; // unwrap actual json
+      } else {
+        throw Exception("Invalid NC Routing response format");
+      }
+    }
+
+    NcRoutingThroughNotificationResponseModel model =
         NcRoutingThroughNotificationResponseModel.fromJson(response);
 
-    log('ncRoutingThroughNotificationResponseModel --- parsed >> ${ncRoutingThroughNotificationResponseModel.toJson()}');
-
-    return ncRoutingThroughNotificationResponseModel;
+    print("Parsed Model: ${model.toJson()}");
+    return model;
   }
 }

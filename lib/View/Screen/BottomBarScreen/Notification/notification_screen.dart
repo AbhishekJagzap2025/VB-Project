@@ -178,54 +178,61 @@ class _NotificationScreenState extends State<NotificationScreen> {
                                                           "model": data
                                                         },
                                                       );
+                                                    } else {
+                                                      final ncIdString =
+                                                          notification.ncId;
+                                                      if (ncIdString == null ||
+                                                          ncIdString.isEmpty) {
+                                                        errorSnackBar("Error",
+                                                            "Invalid NC ID.");
+                                                        return;
+                                                      }
+
+                                                      final ncId = int.tryParse(
+                                                          ncIdString);
+                                                      if (ncId == null ||
+                                                          ncId <= 0) {
+                                                        errorSnackBar("Error",
+                                                            "Invalid NC ID.");
+                                                        return;
+                                                      }
+
+                                                      await notificationController
+                                                          .getNcRoutingForNotification(
+                                                              ncId);
+
+                                                      if (notificationController
+                                                              .ncRoutingResponse
+                                                              .status ==
+                                                          Status.COMPLETE) {
+                                                        final ncRoutingData =
+                                                            notificationController
+                                                                    .ncRoutingResponse
+                                                                    .data
+                                                                as NcRoutingThroughNotificationModel;
+
+                                                        Get.toNamed(
+                                                          Routes
+                                                              .generateNcCompleteDetailsScreen,
+                                                          arguments: {
+                                                            "screen":
+                                                                "notification",
+                                                            "id": ncId,
+                                                            "ncRoutingData":
+                                                                ncRoutingData,
+                                                          },
+                                                        );
+                                                      } else {
+                                                        errorSnackBar(
+                                                            "Error",
+                                                            notificationController
+                                                                .ncRoutingResponse
+                                                                .message
+                                                                .toString());
+                                                      }
                                                     }
-                                                    //                 else {
-                                                    // print("Tapped notification with NC ID: ${notification.ncId}");
-                                                    //                   Get.toNamed(
-                                                    //                     Routes
-                                                    //                         .generateNcCompleteDetailsScreen,
-                                                    //                     arguments: {
-                                                    //                       "screen":
-                                                    //                           "notification",
-                                                    //                       "id": notification
-                                                    //                           .ncId,
-                                                    //                     },
-                                                    //                   );
-                                                    //                 }
-                                                    
-else {
-  final ncIdString = notification.ncId;
-  if (ncIdString == null || ncIdString.isEmpty) {
-    errorSnackBar("Error", "Invalid NC ID.");
-    return;
-  }
-
-  final ncId = int.tryParse(ncIdString);
-  if (ncId == null || ncId <= 0) {
-    errorSnackBar("Error", "Invalid NC ID.");
-    return;
-  }
-  await notificationController.getNcRoutingForNotification(ncId).then((_) {
-    if (notificationController.ncRoutingResponse.status == Status.COMPLETE) {
-      final ncRoutingData = (notificationController.ncRoutingResponse.data
-          as NcRoutingThroughNotificationResponseModel).nc;
-
-      Get.toNamed(
-        Routes.generateNcCompleteDetailsScreen,
-        arguments: {
-          "screen": "notification",
-          "id": ncId,
-          "ncRoutingData": ncRoutingData,
-        },
-      );
-    } else {
-      errorSnackBar("Error", "Failed to load NC Routing: ${notificationController.ncRoutingResponse.message}");
-    }
-  }).catchError((e) {
-    errorSnackBar("Error", "Error loading data: $e");
-  });
-}
-                                                          }
+                                                  }
+                                                  ////=======================>
                                                 },
                                                 child: Container(
                                                   padding:

@@ -578,10 +578,6 @@ xml
 3.2
 file:///C:/Users/abhis/AppData/Local/Pub/Cache/hosted/pub.dev/xml-6.5.0/
 file:///C:/Users/abhis/AppData/Local/Pub/Cache/hosted/pub.dev/xml-6.5.0/lib/
-venkatesh_buildcon_app
-3.1
-file:///C:/Users/abhis/Desktop/venkatesh_buildcon/
-file:///C:/Users/abhis/Desktop/venkatesh_buildcon/lib/
 sky_engine
 3.2
 file:///C:/Users/abhis/Downloads/flutter_windows_3.22.2-stable/flutter/bin/cache/pkg/sky_engine/
@@ -598,4 +594,8 @@ flutter_web_plugins
 3.2
 file:///C:/Users/abhis/Downloads/flutter_windows_3.22.2-stable/flutter/packages/flutter_web_plugins/
 file:///C:/Users/abhis/Downloads/flutter_windows_3.22.2-stable/flutter/packages/flutter_web_plugins/lib/
+venkatesh_buildcon_app
+3.1
+file:///D:/venkatesh_buildcon/
+file:///D:/venkatesh_buildcon/lib/
 2

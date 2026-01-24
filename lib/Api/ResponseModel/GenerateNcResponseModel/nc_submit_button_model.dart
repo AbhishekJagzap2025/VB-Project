@@ -26,7 +26,6 @@ class SubmitNcDataResponseModel {
           : null,
     );
   }
-
 }
 
 class SubmitNcData {
@@ -65,9 +64,8 @@ class SubmitNcData {
     required this.status,
     required this.seq_no,
     required this.isNc,
-     required this.name, 
+    required this.name,
   });
-
 
   factory SubmitNcData.fromMap(Map<String, dynamic> map) {
     String? rectifiedImagePath = map['rectified_image']?.toString();
@@ -83,7 +81,7 @@ class SubmitNcData {
       activityId: int.tryParse(map['activity_id']?.toString() ?? '') ?? 0,
       patnId: int.tryParse(map['activity_type_id']?.toString() ?? '') ?? 0,
       id: int.tryParse(map['id']?.toString() ?? '') ?? 0,
-       name: map['name']?.toString() ?? '', 
+      name: map['name']?.toString() ?? '',
       description: map['description']?.toString() ?? '',
       flagCategory: map['flag_category']?.toString() ?? '',
       customChecklistItem: map['custom_checklist_item']?.toString() ?? '',
@@ -91,8 +89,7 @@ class SubmitNcData {
       rectifiedImage: rectifiedImage,
       status: map['status']?.toString() ?? '',
       seq_no: int.tryParse(map['seq_number']?.toString() ?? '') ?? 0,
- isNc: map['isnc'] == true, 
-
+      isNc: map['isnc'] == true,
     );
   }
 
@@ -106,15 +103,15 @@ class SubmitNcData {
       'activity_id': activityId,
       'patn_id': patnId,
       'id': id,
-       'name': name, 
+      'name': name,
       'description': description,
       'flag_category': flagCategory,
-      'custom_checklist_item' : customChecklistItem,
+      'custom_checklist_item': customChecklistItem,
       'date': DateFormat('yyyy-MM-dd HH:mm:ss').format(date),
       'rectified_image': rectifiedImage,
       'status': status,
-      'seq_no':seq_no,
-       'is_nc': isNc, 
+      'seq_no': seq_no,
+      'is_nc': isNc,
     };
   }
 

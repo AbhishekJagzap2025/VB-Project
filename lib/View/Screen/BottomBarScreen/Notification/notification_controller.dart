@@ -26,13 +26,12 @@ class NotificationController extends GetxController {
   List<NotificationData> searchNotificationData = [];
   List<NotificationData> notificationFilterData = [];
 
+  List<NcRoutingThroughNotificationModel> ncRoutingThroughNotificationModel =
+      [];
+  List<NcRoutingThroughNotificationModel>
+      sreachNcRoutingThroughNotificationModel = [];
 
-List<NcRoutingThroughNotificationModel> ncRoutingThroughNotificationModel =[];
-List<NcRoutingThroughNotificationModel> sreachNcRoutingThroughNotificationModel =[];
-
-
-
-  List<SubmitNcData> searchSubmitNcData =[];
+  List<SubmitNcData> searchSubmitNcData = [];
 
   List<ListFloorData> searchListFloorOfActivityData = [];
 
@@ -215,7 +214,6 @@ List<NcRoutingThroughNotificationModel> sreachNcRoutingThroughNotificationModel 
     Get.back();
   }
 
-
   getProjectData() {
     if (homeScreenController.projectData.isNotEmpty) {
       projectList = homeScreenController.projectData;
@@ -285,6 +283,7 @@ List<NcRoutingThroughNotificationModel> sreachNcRoutingThroughNotificationModel 
     }
     update();
   }
+
   /// API
 
   ApiResponse _getNotificationApiResponse =
@@ -301,7 +300,7 @@ List<NcRoutingThroughNotificationModel> sreachNcRoutingThroughNotificationModel 
       NotificationResModel response =
           await NotificationRepo().getNotificationRepo();
 
-    log("API Response: ${response.toJson()}");  
+      log("API Response: ${response.toJson()}");
 
       _getNotificationApiResponse = ApiResponse.complete(response);
       notificationData = response.notificationData!;
@@ -314,179 +313,44 @@ List<NcRoutingThroughNotificationModel> sreachNcRoutingThroughNotificationModel 
     update();
   }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-///////////////////// nc routing through the notification 
-ApiResponse _ncRoutingResponse = ApiResponse.initial(message: 'Initialization');
+///////////////////// nc routing through the notification
+  ApiResponse _ncRoutingResponse =
+      ApiResponse.initial(message: 'Initialization');
   ApiResponse get ncRoutingResponse => _ncRoutingResponse;
-// Future<void> getNcRoutingForNotification(int ncId) async {
-//   ncRoutingThroughNotificationModel = [];
-//   sreachNcRoutingThroughNotificationModel = [];
-//   _ncRoutingResponse = ApiResponse.loading(message: 'Loading NC details');
-//   update(); 
 
-//   if (ncId == null || ncId <= 0) {
-//     errorSnackBar("Error", "Invalid NC ID.");
-//     return;
-//   }
-  
+  Future<void> getNcRoutingForNotification(int ncId) async {
+    ncRoutingThroughNotificationModel = [];
+    sreachNcRoutingThroughNotificationModel = [];
+    _ncRoutingResponse = ApiResponse.loading(message: 'Loading NC details');
+    update();
 
-//   try {
-//     NcRoutingThroughNotificationResponseModel? response =
-//         await ProjectRepo().getNotificationRoutingForNc(map: {'nc_id': ncId});
-
-//     log("NC Routing Response: ${response?.toJson()}");
-
-//     if (response != null && response.status == Status.COMPLETE) {
-//       _ncRoutingResponse = ApiResponse.complete(response);
-//       ncRoutingThroughNotificationModel.add(response.nc);
-//       log("Data loaded successfully.");
-//     } else {
-//       _ncRoutingResponse = ApiResponse.error(message: "Failed to load NC Routing details.");
-//     }
-//   } catch (e) {
-//     _ncRoutingResponse = ApiResponse.error(message: e.toString());
-//     log("Error fetching NC Routing: $e");
-//   }
-
-//   update(); 
-// }
-
-
-
-
-
-
-
-
-// Future<void> getNcRoutingForNotification(int ncId) async {
-//   ncRoutingThroughNotificationModel = [];
-//   sreachNcRoutingThroughNotificationModel = [];
-//   _ncRoutingResponse = ApiResponse.loading(message: 'Loading NC details');
-//   update(); 
-
-//   if (ncId == null || ncId <= 0) {
-//     errorSnackBar("Error", "Invalid NC ID.");
-//     return;
-//   }
-
-//   try {
-//     print("Making API call with NC ID: $ncId");
-//     NcRoutingThroughNotificationResponseModel? response =
-//         await ProjectRepo().getNotificationRoutingForNc(map: {'nc_id': ncId});
-
-//     log("NC Routing Response: ${response?.toJson()}");
-
-//     if (response != null && response.status == Status.COMPLETE) {
-//       _ncRoutingResponse = ApiResponse.complete(response);
-//       ncRoutingThroughNotificationModel.add(response.nc);
-//       log("Data loaded successfully.");
-//     } else {
-//       _ncRoutingResponse = ApiResponse.error(message: "Failed to load NC Routing details");
-//     }
-//   } catch (e) {
-//     _ncRoutingResponse = ApiResponse.error(message: e.toString());
-//     log("Error fetching NC Routing: $e");
-//   }
-
-//   update(); 
-// }
-
-
-
-
-
-
-Future<void> getNcRoutingForNotification(int ncId) async {
-  ncRoutingThroughNotificationModel = [];
-  sreachNcRoutingThroughNotificationModel = [];
-  _ncRoutingResponse = ApiResponse.loading(message: 'Loading NC details');
-  update();
-
-  if (ncId == null || ncId <= 0) {
-    errorSnackBar("Error", "Invalid NC ID.");
-    return;
-  }
-  try {
-    print("Making API call with NC ID: $ncId");
-    NcRoutingThroughNotificationResponseModel? response =
-        await ProjectRepo().getNotificationRoutingForNc(map: {'nc_id': ncId});
-
-    log("NC Routing Response: ${response?.toJson()}");
-
-    if (response != null && response.status.toLowerCase() == 'success') {
-      _ncRoutingResponse = ApiResponse.complete(response);
-      // ncRoutingThroughNotificationModel.add(response.nc);
-      log("Data loaded successfully.");
-    } else {
-      _ncRoutingResponse = ApiResponse.error(message: "Failed to Navigate");
+    if (ncId == null || ncId <= 0) {
+      errorSnackBar("Error", "Invalid NC ID.");
+      return;
     }
-  } catch (e) {
-    _ncRoutingResponse = ApiResponse.error(message: e.toString());
-    log("Error fetching NC Routing: $e");
+    try {
+      print("Making API call with NC ID: $ncId");
+      NcRoutingThroughNotificationResponseModel? response =
+          await ProjectRepo().getNotificationRoutingForNc(map: {'nc_id': ncId});
+
+      log("NC Routing Response: ${response?.toJson()}");
+
+      if (response != null && response.status.toLowerCase() == 'success') {
+        _ncRoutingResponse = ApiResponse.complete(response.nc);
+        log("Data loaded Successfully!");
+      }
+//====================
+
+      else {
+        _ncRoutingResponse = ApiResponse.error(message: "Failed to Navigate");
+      }
+    } catch (e) {
+      _ncRoutingResponse = ApiResponse.error(message: e.toString());
+      log("Error fetching NC Routing: $e");
+    }
+
+    update();
   }
-
-  update();
-}
-
-
-
-
-
-
-
-// Future<void> getNcRoutingForNotification(int ncId) async {
-//   ncRoutingThroughNotificationModel = [];
-//   sreachNcRoutingThroughNotificationModel = [];
-//   _ncRoutingResponse = ApiResponse.loading(message: 'Loading NC details');
-//   update(); 
-
-//   if (ncId == null || ncId <= 0) {
-//     errorSnackBar("Error", "Invalid NC ID.");
-//     return;
-//   }
-//   try {
-//     print("Making API call with NC ID: $ncId");
-//     NcRoutingThroughNotificationResponseModel? response =
-//         await ProjectRepo().getNotificationRoutingForNc(map: {'nc_id': ncId});
-
-//     log("NC Routing Response: ${response?.toJson()}");
-
-//     if (response != null && response.status.toLowerCase() == 'success') {
-//       _ncRoutingResponse = ApiResponse.complete(response);
-//      // ncRoutingThroughNotificationModel.add(response.nc);
-//       log("Data loaded successfully.");
-//     } else {
-//       _ncRoutingResponse = ApiResponse.error(message: "Failed to Navigate");
-//     }
-//   } catch (e) {
-//     _ncRoutingResponse = ApiResponse.error(message: e.toString());
-//     log("Error fetching NC Routing: $e");
-//   }
-
-//   update(); 
-// }
-
-
-
-
-
 
   /// API
 

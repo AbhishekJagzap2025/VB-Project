@@ -51,6 +51,9 @@ class NotificationData {
   int? activityId;
   String? activityName;
   bool? isSubmitted;
+  //08/12
+  String? approverRemark;
+
   
   NotificationData({
     this.id,
@@ -67,6 +70,8 @@ class NotificationData {
     this.activityId,
     this.activityName,
     this.isSubmitted,
+    //08/12
+    this.approverRemark,
   });
 
   factory NotificationData.fromJson(Map<String, dynamic> json) {
@@ -87,6 +92,9 @@ class NotificationData {
       activityId:
           json["activity_id"] is bool ? (json["activity_id"] ? 1 : 0) : json["activity_id"],
       activityName: json["activity_name"].toString(),
+      //08/12
+      approverRemark: json["approver_remark"]?.toString() ?? '',
+
 
 
     );
@@ -106,6 +114,9 @@ class NotificationData {
         "project_id": projectId,
         "activity_id": activityId,
         "activity_name": activityName,
+        //08/12
+        "approver_remark": approverRemark,
+
       };
 }
 

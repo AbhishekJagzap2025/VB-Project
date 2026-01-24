@@ -1,5 +1,7 @@
+//Updated Code 22/12
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_speed_dial/flutter_speed_dial.dart';
 import 'package:get/get.dart';
@@ -9,8 +11,10 @@ import 'dart:io';
 import 'package:venkatesh_buildcon_app/Api/Repo/project_repo.dart';
 import 'package:venkatesh_buildcon_app/Api/ResponseModel/GenerateNcResponseModel/fetch_allnc_data_model.dart';
 import 'package:venkatesh_buildcon_app/Api/ResponseModel/GenerateNcResponseModel/generate_nc_close_state_model.dart';
+import 'package:venkatesh_buildcon_app/Api/ResponseModel/GenerateNcResponseModel/nc_routing_through_notification_res_model.dart';
 import 'package:venkatesh_buildcon_app/Api/ResponseModel/notification_res_model.dart';
 import 'package:venkatesh_buildcon_app/Api/Services/base_service.dart';
+import 'package:venkatesh_buildcon_app/View/Constant/shared_prefs.dart';
 import 'package:venkatesh_buildcon_app/View/Screen/BottomBarScreen/Dashboard/GenerateNc/generate_nc_details_screen.dart';
 import 'package:venkatesh_buildcon_app/View/Utils/app_layout.dart';
 import 'package:venkatesh_buildcon_app/View/Utils/extension.dart';
@@ -37,6 +41,10 @@ class GenerateNcCompleteDetailsScreen extends StatefulWidget {
   final String? overallRemarks;
   final List<dynamic>? closeImage;
   final List<dynamic>? images;
+  final String? ncStatus; // <-- backend status
+  final String? approverRemark;
+  //11/12
+  final List<dynamic>? approverImages;
 
   GenerateNcCompleteDetailsScreen({
     super.key,
@@ -57,6 +65,9 @@ class GenerateNcCompleteDetailsScreen extends StatefulWidget {
     this.overallRemarks,
     this.closeImage,
     this.images,
+    this.ncStatus, // <-- backend status
+    this.approverRemark,
+    this.approverImages,
   });
 
   @override
@@ -66,35 +77,73 @@ class GenerateNcCompleteDetailsScreen extends StatefulWidget {
 
 class _GenerateNcCompleteDetailsScreenState
     extends State<GenerateNcCompleteDetailsScreen> {
+  //06/12
+  NcRoutingThroughNotificationModel? routedData;
+  bool fromNotification = false;
+
   String state = "open";
   bool isFormSubmitted = false;
   bool isLoading = false;
-
+  String? userType; //27/11
   List<File> closeImages = [];
-
-  //String? closeImageUrl;
   String? overallRemark;
-  final TextEditingController _descriptionController = TextEditingController();
+  String? _approverRemark;
+  int? mergedNcId;
+  List<File> approverImages = [];
 
+  final TextEditingController _descriptionController = TextEditingController();
+  final TextEditingController _approverRemarkController =
+      TextEditingController(); //27/11
   final ImagePicker _picker = ImagePicker();
   int? ncId;
 
   @override
   void initState() {
     super.initState();
+    var args = Get.arguments;
+    if (args != null && args["screen"] == "notification") {
+      fromNotification = true;
+      routedData = args["ncRoutingData"];
+    }
+    mergedNcId = fromNotification ? routedData?.ncId : widget.ncId;
+
+    if (fromNotification && routedData != null) {
+      _approverRemark = routedData!.approverRemark;
+    }
     _loadState();
+    _loadUserRole();
     overallRemark = widget.overallRemarks;
-    //_descriptionController.text = widget.initialDescription ?? '';
+
+    //  Pre-fill Maker images when NC is rejected
+    if (fromNotification &&
+        routedData?.status == "approver_reject" &&
+        routedData?.closeImage != null) {
+      // DO NOT overwrite existing picked images
+      closeImages = [];
+    }
+  }
+
+  Future<void> _loadUserRole() async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    userType = prefs.getString(SharedPreference.userType);
+    print("Loaded User Type => $userType");
+    setState(() {});
   }
 
   Future<void> _loadState() async {
     if (widget.ncId == null) return;
-
     SharedPreferences prefs = await SharedPreferences.getInstance();
-
     setState(() {
-      state = prefs.getString('nc_state_${widget.ncId}') ?? "open";
-      isFormSubmitted = state == "done";
+      String status = widget.ncStatus?.toLowerCase() ?? "open";
+
+// backend decides form mode
+      if (status == "close") {
+        isFormSubmitted = true;
+        state = "done";
+      } else {
+        isFormSubmitted = false;
+        state = "open";
+      }
     });
 
     final directory = await getApplicationDocumentsDirectory();
@@ -106,14 +155,6 @@ class _GenerateNcCompleteDetailsScreenState
       });
     }
 
-    // final savedDescription =
-    //     prefs.getString('overall_remarks_${widget.ncId}');
-    // if (savedDescription != null && savedDescription.isNotEmpty) {
-    //   setState(() {
-    //     overallRemark = savedDescription;
-    //     isFormSubmitted = true;
-    //   });
-    // }
     final savedRemark = prefs.getString('overall_remarks_${widget.ncId}');
     if (savedRemark != null && savedRemark.isNotEmpty) {
       setState(() {
@@ -136,116 +177,236 @@ class _GenerateNcCompleteDetailsScreenState
     }
   }
 
-  Future<void> _submitForm() async {
-    if (overallRemark == null || overallRemark!.isEmpty) {
-      _showSnackbar("Description is required.", isSuccess: false);
+  Future<void> _handleApproveReject(String action) async {
+    if (_approverRemarkController.text.isEmpty) {
+      _showSnackbar("Approver remarks required.", isSuccess: false);
       return;
     }
-    // if (closeImages == null) {
-    //   _showSnackbar("Close image is required.", isSuccess: false);
-    //   return;
-    // }
-    if (closeImages.isEmpty) {
-      _showSnackbar("Close image is required.", isSuccess: false);
+    //16/12
+    if (approverImages.isEmpty) {
+      _showSnackbar("Approver image is required.", isSuccess: false);
       return;
     }
+    //==================
+    setState(() {
+      isLoading = true;
+    });
+    try {
+      List<Map<String, dynamic>> encodedImages = [];
+      for (File img in approverImages) {
+        Uint8List bytes = await img.readAsBytes();
+        encodedImages.add({
+          "approver_image": "data:image/jpeg;base64,${base64Encode(bytes)}",
+        });
+      }
+
+      Map<String, dynamic> body = {
+        "nc_id": mergedNcId,
+        "approver_remark": _approverRemarkController.text,
+        "close_images": encodedImages, // REQUIRED BY BACKEND
+        "action": action,
+      };
+
+      var response = await ProjectRepo().approverRejectNcRepo(map: body);
+      // if (response.status == "success") {
+
+      if (response != null && response.status == "success") {
+        if (response != null && response.status == "success") {
+          _showSnackbar("NC $action successfully!");
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const GenerateNcDetailsScreen(),
+            ),
+          );
+
+          dynamic refreshed;
+          if (fromNotification) {
+            var res = await ProjectRepo()
+                .getNotificationRoutingForNc(map: {"nc_id": mergedNcId});
+            if (res != null && res.status == "success") {
+              refreshed = res.nc;
+              Navigator.pop(context, {
+                "updatedApproverRemark": refreshed.approverRemark,
+              });
+              return;
+            }
+          } else {
+            FetchAllNcDataResponseModel updatedList =
+                await ProjectRepo().ncfetchalldataRepo(forceRefresh: true);
+            refreshed = updatedList.fetchNcData.firstWhere(
+              (e) => e.ncId == mergedNcId,
+              orElse: () => FetchNcData(),
+            );
+          }
+        }
+      } else {
+        _showSnackbar(response.message ?? "Failed", isSuccess: false);
+      }
+    } catch (e) {
+      _showSnackbar("Error: $e", isSuccess: false);
+    }
+    //13/12
+    finally {
+      setState(() {
+        isLoading = false; //
+      });
+    }
+  }
+
+  Future<void> _handleApproverClose() async {
+    if (_approverRemarkController.text.isEmpty) {
+      _showSnackbar("Approver remarks is required.", isSuccess: false);
+      return;
+    }
+    //16/12
+    if (approverImages.isEmpty) {
+      _showSnackbar("Approver image is required.", isSuccess: false);
+      return;
+    }
+    //==================
 
     setState(() {
       isLoading = true;
     });
-//
 
     try {
-      //String? base64Image = await _uploadImage();
+      // STEP 1: Convert approver images to base64
       List<String> encodedImages = [];
 
+      for (File img in approverImages) {
+        Uint8List bytes = await img.readAsBytes();
+        encodedImages.add(
+          "data:image/jpeg;base64,${base64Encode(bytes)}",
+        );
+      }
+
+      // STEP 2: Prepare request body
+      Map<String, dynamic> body = {
+        "nc_id": mergedNcId,
+        "approver_remark": _approverRemarkController.text,
+        // "approver_image": encodedImages,
+        //15/12
+        "approver_close_images": encodedImages,
+      };
+
+      //  STEP 3: Call API
+      var response = await ProjectRepo().approverCloseNcRepo(map: body);
+
+      if (response != null && response.status == "success") {
+        _showSnackbar("NC closed successfully!");
+
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => const GenerateNcDetailsScreen(),
+          ),
+        );
+
+        if (fromNotification) {
+          var res = await ProjectRepo()
+              .getNotificationRoutingForNc(map: {"nc_id": mergedNcId});
+          if (res != null && res.status == "success") {
+            Navigator.pop(context, {
+              "updatedApproverRemark": res.nc?.approverRemark,
+            });
+          }
+        }
+      } else {
+        _showSnackbar("Failed to close NC", isSuccess: false);
+      }
+    } catch (e) {
+      _showSnackbar("Error: $e", isSuccess: false);
+    } finally {
+      setState(() {
+        isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _submitForm() async {
+    if (overallRemark == null || overallRemark!.isEmpty) {
+      _showSnackbar("Maker Remark is required.", isSuccess: false);
+      return;
+    }
+    if (closeImages.isEmpty) {
+      _showSnackbar("Maker image is required.", isSuccess: false);
+      return;
+    }
+    setState(() {
+      isLoading = true;
+    });
+    try {
+      List<String> encodedImages = [];
       for (File img in closeImages) {
         Uint8List bytes = await img.readAsBytes();
         encodedImages.add("data:image/jpeg;base64,${base64Encode(bytes)}");
       }
-// body['image'] = encodedImages;
       Map<String, dynamic> body = {
-        'nc_id': widget.ncId,
+        // 'nc_id': widget.ncId,
+        //08/12
+        'nc_id': mergedNcId,
         'status': state,
         'overall_remarks': overallRemark,
-        //'image': base64Image ?? '',
         'image': encodedImages,
       };
-
       var response =
-          await ProjectRepo().closencstateRepo(widget.ncId as int, map: body);
-
+          await ProjectRepo().closencstateRepo(mergedNcId!, map: body);
       if (response is GenerateNcCloseStateResponseModel) {
         if (response.status == 'success') {
           _showSnackbar("NC closed successfully!");
           setState(() {
             state = "done";
             isFormSubmitted = true;
-            isLoading = false; // ✅ Hide loading 17/11
+            isLoading = false;
           });
           _saveState("done");
-          // _saveImageLocally(closeImages!);
-
           SharedPreferences prefs = await SharedPreferences.getInstance();
           await prefs.setString(
-              'overall_remarks_${widget.ncId}', overallRemark!);
-
-          // FETCH UPDATED NC FROM BACKEND (VERY IMPORTANT)
-          var updatedNcList = await ProjectRepo().ncfetchalldataRepo();
-
-// Find the NC that was just updated
-          var updatedNc = updatedNcList.fetchNcData
-              .firstWhere((e) => e.ncId == widget.ncId);
-
-// NOW NAVIGATE WITH UPDATED DATA
+              //'overall_remarks_${widget.ncId}', overallRemark!);
+              //08/12
+              'overall_remarks_$mergedNcId',
+              overallRemark!);
+          FetchAllNcDataResponseModel updatedNcList;
+          try {
+            updatedNcList =
+                await ProjectRepo().ncfetchalldataRepo(forceRefresh: true);
+          } catch (e) {
+            updatedNcList = await ProjectRepo().ncfetchalldataRepo();
+          }
+          // Find the NC that was just updated
+          var updatedNc = updatedNcList.fetchNcData.firstWhere(
+              (e) => e.ncId == mergedNcId,
+              orElse: () => FetchNcData());
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
-              builder: (context) => GenerateNcCompleteDetailsScreen(
-                ncId: updatedNc.ncId,
-                projectId: updatedNc.projectInfoName,
-                towerId: updatedNc.projectTowerName,
-                floorId: updatedNc.projectFloorName,
-                flatId: updatedNc.projectFlatsName,
-                activityId: updatedNc.projectActivityName,
-                activityTypeId: updatedNc.projectActTypeName,
-                checklistLineId: updatedNc.projectCheckLineName,
-                initialDescription: updatedNc.description,
-                rectifiedImage: updatedNc.rectifiedImages,
-                projectCreateDate: updatedNc.projectCreateDate,
-                projectResponsible: updatedNc.projectResponsible,
-                customChecklistItem: updatedNc.customChecklistItem,
-                flagCategory: updatedNc.flagCategory,
-
-                //
-                overallRemarks: updatedNc.overallRemarks,
-                closeImage: updatedNc.closeImage,
+              builder: (context) => const GenerateNcDetailsScreen(
+                fromMaker: true,
               ),
             ),
           );
         } else {
           setState(() {
-            isLoading = false; // ✅ Hide loading
+            isLoading = false;
           });
-          //
           _showSnackbar(response.message ?? "Failed to submit form.",
               isSuccess: false);
         }
       } else {
-        debugPrint("Response type: ${response.runtimeType}");
+        // If API returned non-standard response but request still succeeded
         _showSnackbar("NC closed successfully!");
         setState(() {
           state = "done";
           isFormSubmitted = true;
-
           isLoading = false;
         });
         _saveState("done");
-        //  _saveImageLocally(closeImages!);
 
         SharedPreferences prefs = await SharedPreferences.getInstance();
-        await prefs.setString('overall_remarks_${widget.ncId}', overallRemark!);
-
+        // await prefs.setString('overall_remarks_${widget.ncId}', overallRemark!);
+        //08/12
+        await prefs.setString('overall_remarks_$mergedNcId', overallRemark!);
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
@@ -255,22 +416,17 @@ class _GenerateNcCompleteDetailsScreenState
       }
     } catch (e) {
       debugPrint("Error in _submitForm: $e");
-
       if (e.toString().contains('Connection closed while receiving data') ||
           e.toString().contains('ClientException')) {
         _showSnackbar("NC closed successfully!");
         setState(() {
           state = "done";
           isFormSubmitted = true;
-
           isLoading = false;
         });
         _saveState("done");
-        // _saveImageLocally(closeImages!);
-
         SharedPreferences prefs = await SharedPreferences.getInstance();
-        await prefs.setString('overall_remarks_${widget.ncId}', overallRemark!);
-
+        await prefs.setString('overall_remarks_$mergedNcId', overallRemark!);
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
@@ -278,18 +434,14 @@ class _GenerateNcCompleteDetailsScreenState
           ),
         );
       } else {
-        //17/11
         setState(() {
-          isLoading = false; // ✅ Hide loading
+          isLoading = false;
         });
-        //
-        // Actual error occurred
         _showSnackbar("Failed to submit form: ${e.toString()}",
             isSuccess: false);
       }
     }
   }
-//===========================>
 
   void _toggleState() {
     if (state == "done") {
@@ -308,14 +460,48 @@ class _GenerateNcCompleteDetailsScreenState
   }
 
   @override
+  void dispose() {
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     double h = MediaQuery.of(context).size.height;
     double w = MediaQuery.of(context).size.width;
 
+    //06/12
+    final String? mergedStatus =
+        fromNotification ? routedData?.status : widget.ncStatus;
+
+    final List<dynamic>? mergedCloseImages =
+        fromNotification ? routedData?.closeImage : widget.closeImage;
+
+    final String? mergedOverallRemarks =
+        fromNotification ? routedData?.overallRemarks : widget.overallRemarks;
+
+    final String? mergedApproverRemark =
+        fromNotification ? routedData?.approverRemark : widget.approverRemark;
+
+    String backendStatus = mergedStatus?.toLowerCase() ?? "";
+    //11/12
+
+    List<dynamic> mergedApproverImages = [];
+
+    if (fromNotification) {
+      mergedApproverImages = routedData?.approverImages ?? [];
+    } else {
+      mergedApproverImages = widget.approverImages ?? [];
+    }
+//======================
+
+    bool isMaker = userType?.toLowerCase() == "maker";
+
+    bool backendClosed = backendStatus == "close";
+
     return Stack(
       children: [
         Scaffold(
-          //
           appBar: AppBarWidget(
             title: widget.flagCategory?.boldRobotoTextStyle(fontSize: 20),
           ),
@@ -325,44 +511,141 @@ class _GenerateNcCompleteDetailsScreenState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _buildDetailRow(
-                    "Date",
-                    widget.projectCreateDate != null
-                        ? _formatDate(widget.projectCreateDate!)
-                        : "Not Provided"),
-                _buildDetailRow("Flag Category", widget.flagCategory),
+                  "Date",
+                  fromNotification
+                      ? (routedData?.projectCreateDate != null &&
+                              routedData!.projectCreateDate.isNotEmpty
+                          ? _formatDate(DateTime.tryParse(
+                                  routedData!.projectCreateDate) ??
+                              DateTime.now())
+                          : "Not Provided")
+                      : (widget.projectCreateDate != null
+                          ? _formatDate(widget.projectCreateDate!)
+                          : "Not Provided"),
+                ),
+
                 _buildDetailRow(
-                    "Project Responsible", widget.projectResponsible),
-                _buildDetailRow("Project Name", widget.projectId),
-                _buildDetailRow("Tower Name", widget.towerId),
-                _buildDetailRow("Floor", widget.floorId ?? "No Floor Data"),
-                _buildDetailRow("Flat", widget.flatId ?? "No Flat Data"),
-                _buildDetailRow("Activity", widget.activityId),
-                _buildDetailRow("Activity Type", widget.activityTypeId),
-                _buildDetailRow("Checklist Line", widget.checklistLineId),
-                _buildDetailRow("Custom Checklist",
-                    widget.customChecklistItem ?? "Not Provided"),
-                _buildDetailRow("Description", widget.initialDescription),
-                (widget.rectifiedImage != null &&
-                        widget.rectifiedImage!.isNotEmpty)
-                    ? _buildRectifiedImages(widget.rectifiedImage!)
+                  "Flag Category",
+                  fromNotification
+                      ? routedData?.flagCategory
+                      : widget.flagCategory,
+                ),
+
+                _buildDetailRow(
+                  "Project Responsible",
+                  fromNotification
+                      ? routedData?.projectResponsible
+                      : widget.projectResponsible,
+                ),
+
+                _buildDetailRow(
+                  "Project Name",
+                  fromNotification
+                      ? routedData?.projectInfoName
+                      : widget.projectId,
+                ),
+
+                _buildDetailRow(
+                  "Tower Name",
+                  fromNotification
+                      ? routedData?.projectTowerName
+                      : widget.towerId,
+                ),
+
+                _buildDetailRow(
+                  "Floor",
+                  fromNotification
+                      ? (routedData?.projectFloorName?.isNotEmpty == true
+                          ? routedData?.projectFloorName
+                          : "No Floor Data")
+                      : (widget.floorId ?? "No Floor Data"),
+                ),
+
+                _buildDetailRow(
+                  "Flat",
+                  fromNotification
+                      ? (routedData?.projectFlatsName?.isNotEmpty == true
+                          ? routedData?.projectFlatsName
+                          : "No Flat Data")
+                      : (widget.flatId ?? "No Flat Data"),
+                ),
+
+                _buildDetailRow(
+                  "Activity",
+                  fromNotification
+                      ? routedData?.projectActivityName
+                      : widget.activityId,
+                ),
+
+                _buildDetailRow(
+                  "Activity Type",
+                  fromNotification
+                      ? routedData?.projectActTypeName
+                      : widget.activityTypeId,
+                ),
+
+                _buildDetailRow(
+                  "Checklist Line",
+                  fromNotification
+                      ? routedData?.projectCheckLineName
+                      : widget.checklistLineId,
+                ),
+
+                _buildDetailRow(
+                  "Custom Checklist",
+                  fromNotification
+                      ? (routedData?.customChecklistItem?.isNotEmpty == true
+                          ? routedData?.customChecklistItem
+                          : "Not Provided")
+                      : (widget.customChecklistItem ?? "Not Provided"),
+                ),
+
+                _buildDetailRow(
+                  "Checker/Approver Remarks",
+                  fromNotification
+                      ? (routedData?.description?.isNotEmpty == true
+                          ? routedData?.description
+                          : "Not Provided")
+                      : (widget.initialDescription ?? "Not Provided"),
+                ),
+
+                (fromNotification
+                        ? (routedData?.rectifiedImage != null &&
+                            routedData!.rectifiedImage.isNotEmpty)
+                        : (widget.rectifiedImage != null &&
+                            widget.rectifiedImage!.isNotEmpty))
+                    ? _buildRectifiedImages(fromNotification
+                        ? routedData!.rectifiedImage
+                        : widget.rectifiedImage!)
                     : _buildDetailRow("Image", null),
-                if (isFormSubmitted) ...[
-                  if (widget.closeImage != null &&
-                      widget.closeImage!.isNotEmpty)
-                    _buildBackendCloseImages(widget.closeImage!),
-                  if (overallRemark != null && overallRemark!.isNotEmpty)
-                    _buildDetailRow("Overall Remark", overallRemark),
-                ] else ...[
+
+                //  SHOW previous Maker images when NC is rejected by Approver
+                if (isMaker &&
+                    backendStatus == "approver_reject" &&
+                    mergedCloseImages != null &&
+                    mergedCloseImages.isNotEmpty)
+                  _buildBackendCloseImages(mergedCloseImages),
+
+                // MAKER editable UI for open OR approver_reject
+                if (isMaker &&
+                    (backendStatus == "open" ||
+                        backendStatus == "approver_reject")) ...[
+                  // Maker can add remark images
                   TextField(
                     maxLines: 2,
                     decoration: InputDecoration(
-                      labelText: "Overall Remark",
+                      labelText: "Maker Remarks",
                       border: OutlineInputBorder(),
                     ),
                     onChanged: (value) => overallRemark = value,
                   ),
+
                   const SizedBox(height: 20),
+                  //Maker
                   NcImageCaptureWidget(
+                    // title: "Rectified Images",
+                    //17/12
+                    title: "Maker Images",
                     initialImages: closeImages,
                     onImagesUpdated: (updatedList) {
                       setState(() {
@@ -370,32 +653,105 @@ class _GenerateNcCompleteDetailsScreenState
                       });
                     },
                   ),
+                ] else if (backendStatus == "close") ...[
+                  // CLOSED VIEW ONLY
+
+                  if (mergedCloseImages != null &&
+                      mergedCloseImages!.isNotEmpty)
+                    _buildBackendCloseImages(mergedCloseImages!),
+
+                  if (mergedOverallRemarks != null &&
+                      mergedOverallRemarks!.isNotEmpty)
+                    _buildDetailRow("Maker Remarks", mergedOverallRemarks)
+                ] else if (backendStatus == "submit") ...[
+                  // MAKER cannot edit after submit
+                  _buildDetailRow("Maker Remarks", mergedOverallRemarks),
+
+                  if (mergedCloseImages != null &&
+                      mergedCloseImages!.isNotEmpty)
+                    _buildBackendCloseImages(mergedCloseImages!),
+                ],
+
+                if ((mergedApproverRemark ?? _approverRemark)?.isNotEmpty ==
+                    true)
+                  _buildDetailRow("Approver Remarks",
+                      mergedApproverRemark ?? _approverRemark),
+
+                if (mergedApproverImages.isNotEmpty)
+                  _buildApproverImages(mergedApproverImages),
+
+                if (userType?.toLowerCase() == "approver" &&
+                    backendStatus == "submit") ...[
+                  const SizedBox(height: 20),
+                  TextField(
+                    controller: _approverRemarkController,
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      labelText: "Approver Remarks",
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+
+                  const SizedBox(height: 15),
+                  ////Approver Image////
+                  NcImageCaptureWidget(
+                    title: "Approver Images",
+                    initialImages: approverImages,
+                    onImagesUpdated: (updatedList) {
+                      setState(() {
+                        approverImages = updatedList;
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 20),
+//=================================================>
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton(
+                          // onPressed: () => _handleApproveReject("approved"),
+                          onPressed: _handleApproverClose,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green,
+                            padding: EdgeInsets.symmetric(vertical: 14),
+                          ),
+                          child: const Text("Close"),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () => _handleApproveReject("rejected"),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red,
+                            padding: EdgeInsets.symmetric(vertical: 14),
+                          ),
+                          child: const Text("Reject"),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ],
             ),
           ),
-          floatingActionButton: isFormSubmitted
-              ? null
-              : SpeedDial(
-                  icon: state == "open" ? Icons.open_in_new : Icons.close,
-                  backgroundColor: Colors.green,
-                  children: [
-                    SpeedDialChild(
-                      label: 'Open',
-                      onTap: () {
-                        _toggleState();
-                        _showSnackbar("State changed to Open.");
-                      },
-                    ),
-                    SpeedDialChild(
-                      label: 'Close',
-                      onTap: () {
-                        if (state == "close") _submitForm();
-                      },
-                    ),
-                  ],
-                ),
-          // ); Scaffold previous
+          floatingActionButton: () {
+            if (!isMaker) return null;
+
+            if (backendStatus == "close") return null;
+            if (backendStatus == "submit") return null;
+            if (backendStatus == "open" || backendStatus == "approver_reject") {
+              return FloatingActionButton(
+                backgroundColor: Colors.green,
+                child: const Icon(Icons.done),
+                onPressed: () {
+                  state = "close";
+                  _submitForm();
+                },
+              );
+            }
+            return null;
+          }(),
         ),
         if (isLoading)
           Positioned(
@@ -429,56 +785,176 @@ class _GenerateNcCompleteDetailsScreenState
     );
   }
 
-//Fetch close image from backend 25/11
+  // Robust backend close images renderer
   Widget _buildBackendCloseImages(List<dynamic> closeImages) {
     const String baseUrl = "http://157.245.102.113:8069";
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text("Close Images",
+        Text("Maker Images",
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         SizedBox(height: 10),
         Wrap(
           spacing: 12,
           runSpacing: 12,
           children: closeImages.map((img) {
-            final urlPath = img["url"] ?? "";
-            final fullUrl =
-                urlPath.startsWith("http") ? urlPath : "$baseUrl$urlPath";
+            // CASE A: img is a Map and contains 'url' key (your terminal shows this)
+            if (img is Map && img.containsKey("url")) {
+              final urlPath = (img["url"] ?? '').toString();
+              final fullUrl =
+                  urlPath.startsWith("http") ? urlPath : "$baseUrl$urlPath";
+              return _imageBox(fullUrl);
+            }
 
-            return GestureDetector(
-              onTap: () => showDialog(
-                context: context,
-                builder: (_) => Dialog(
-                  backgroundColor: Colors.black,
-                  insetPadding: EdgeInsets.zero,
-                  child: InteractiveViewer(
-                    child: Image.network(
-                      fullUrl,
-                      fit: BoxFit.contain,
-                    ),
-                  ),
-                ),
-              ),
-              child: Container(
-                width: 120,
-                height: 120,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  image: DecorationImage(
-                    image: NetworkImage(fullUrl),
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ),
-            );
+            // CASE B: img is a String and starts with "/web/" or "http"
+            if (img is String) {
+              final s = img;
+              if (s.startsWith("/web/")) {
+                final fullUrl = "$baseUrl$s";
+                return _imageBox(fullUrl);
+              } else if (s.startsWith("http")) {
+                return _imageBox(s);
+              } else if (s.startsWith("data:image")) {
+                try {
+                  final base64Str = s.split(",").last;
+                  final bytes = base64Decode(base64Str);
+                  return _base64Box(bytes);
+                } catch (e) {
+                  return _invalidBox();
+                }
+              }
+            }
+
+            // Fallback: unknown format
+            return _invalidBox();
           }).toList(),
         ),
       ],
     );
   }
 
+  // Widget _imageBox(String fullUrl) {
+  //   return GestureDetector(
+  //     onTap: () => showDialog(
+  //       context: context,
+  //       builder: (_) => Dialog(
+  //         backgroundColor: Colors.black,
+  //         insetPadding: EdgeInsets.zero,
+  //         child: InteractiveViewer(
+  //           child: Image.network(
+  //             fullUrl,
+  //             fit: BoxFit.contain,
+  //             loadingBuilder: (ctx, child, progress) {
+  //               if (progress == null) return child;
+  //               return const Center(child: CircularProgressIndicator());
+  //             },
+  //             errorBuilder: (_, __, ___) => const Center(
+  //               child: Icon(Icons.broken_image, color: Colors.white, size: 60),
+  //             ),
+  //           ),
+  //         ),
+  //       ),
+  //     ),
+  //     child: Container(
+  //       width: 120,
+  //       height: 120,
+  //       decoration: BoxDecoration(
+  //         borderRadius: BorderRadius.circular(10),
+  //         image: DecorationImage(
+  //           image: NetworkImage(fullUrl),
+  //           fit: BoxFit.cover,
+  //         ),
+  //       ),
+  //     ),
+  //   );
+  // }
+  //17/12
+  Widget _imageBox(String fullUrl) {
+    return GestureDetector(
+      onTap: () => showDialog(
+        context: context,
+        builder: (_) => Dialog(
+          backgroundColor: Colors.black,
+          insetPadding: EdgeInsets.zero,
+          child: Stack(
+            children: [
+              InteractiveViewer(
+                child: Center(
+                  child: Image.network(
+                    fullUrl,
+                    fit: BoxFit.contain,
+                    loadingBuilder: (ctx, child, progress) {
+                      if (progress == null) return child;
+                      return const Center(child: CircularProgressIndicator());
+                    },
+                    errorBuilder: (_, __, ___) => const Center(
+                      child: Icon(
+                        Icons.broken_image,
+                        color: Colors.white,
+                        size: 60,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // ❌ CLOSE ICON (TOP RIGHT)
+              Positioned(
+                top: 40,
+                right: 20,
+                child: IconButton(
+                  icon: const Icon(
+                    Icons.close,
+                    color: Colors.white,
+                    size: 30,
+                  ),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      child: Container(
+        width: 120,
+        height: 120,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          image: DecorationImage(
+            image: NetworkImage(fullUrl),
+            fit: BoxFit.cover,
+          ),
+        ),
+      ),
+    );
+  }
+//=======================
+
+  Widget _base64Box(Uint8List imgBytes) {
+    return Container(
+      width: 120,
+      height: 120,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        image: DecorationImage(
+          image: MemoryImage(imgBytes),
+          fit: BoxFit.cover,
+        ),
+      ),
+    );
+  }
+
+  Widget _invalidBox() {
+    return Container(
+      width: 120,
+      height: 120,
+      color: Colors.grey[200],
+      child: const Center(child: Icon(Icons.broken_image)),
+    );
+  }
+
+//Checker image
   Widget _buildDetailRow(String label, String? value) {
     if (label == "Image" && value != null && value.isNotEmpty) {
       try {
@@ -524,7 +1000,7 @@ class _GenerateNcCompleteDetailsScreenState
           ),
         );
       }
-    } else if (label == "Close Image" && value != null && value.isNotEmpty) {
+    } else if (label == "Maker Images" && value != null && value.isNotEmpty) {
       try {
         Uint8List decodedImage = base64Decode(value);
         return Padding(
@@ -563,7 +1039,7 @@ class _GenerateNcCompleteDetailsScreenState
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 12.0),
           child: Text(
-            "Failed to load close image.",
+            "Failed to load Maker images.",
             style: TextStyle(color: Colors.red, fontSize: 16.0),
           ),
         );
@@ -623,14 +1099,16 @@ class _GenerateNcCompleteDetailsScreenState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            "Images",
+            //"Images",
+            //17/12
+            "Checker/Approver Images",
             style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 18.0,
               color: Colors.black87,
             ),
           ),
-          const SizedBox(height: 8.0),
+          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -705,6 +1183,143 @@ class _GenerateNcCompleteDetailsScreenState
     );
   }
 
+  // Widget _buildApproverImages(List<dynamic> images) {
+  //   const String baseUrl = "http://157.245.102.113:8069";
+
+  //   return Column(
+  //     crossAxisAlignment: CrossAxisAlignment.start,
+  //     children: [
+  //       const Text(
+  //         "Approver Images",
+  //         style: TextStyle(
+  //           fontWeight: FontWeight.bold,
+  //           fontSize: 18,
+  //           color: Colors.black87,
+  //         ),
+  //       ),
+  //       const SizedBox(height: 10),
+  //       Wrap(
+  //         spacing: 10,
+  //         children: images.map((img) {
+  //           if (img is Map && img.containsKey("url")) {
+  //             final urlPath = img["url"];
+  //             final fullUrl =
+  //                 urlPath.startsWith("http") ? urlPath : "$baseUrl$urlPath";
+
+  //             return GestureDetector(
+  //               onTap: () {
+  //                 showDialog(
+  //                   context: context,
+  //                   builder: (_) => Dialog(
+  //                     backgroundColor: Colors.black,
+  //                     child: InteractiveViewer(
+  //                       child: Image.network(fullUrl),
+  //                     ),
+  //                   ),
+  //                 );
+  //               },
+  //               child: Container(
+  //                 width: 120,
+  //                 height: 120,
+  //                 decoration: BoxDecoration(
+  //                   borderRadius: BorderRadius.circular(10),
+  //                   image: DecorationImage(
+  //                     image: NetworkImage(fullUrl),
+  //                     fit: BoxFit.cover,
+  //                   ),
+  //                 ),
+  //               ),
+  //             );
+  //           }
+
+  //           return _invalidBox();
+  //         }).toList(),
+  //       )
+  //     ],
+  //   );
+  // }
+  //Approver images updated 17/12 add close icon when view approver added image
+  Widget _buildApproverImages(List<dynamic> images) {
+    const String baseUrl = "http://157.245.102.113:8069";
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          "Approver Images",
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+            color: Colors.black87,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 10,
+          children: images.map((img) {
+            if (img is Map && img.containsKey("url")) {
+              final urlPath = img["url"];
+              final fullUrl =
+                  urlPath.startsWith("http") ? urlPath : "$baseUrl$urlPath";
+
+              return GestureDetector(
+                onTap: () {
+                  showDialog(
+                    context: context,
+                    builder: (_) => Dialog(
+                      backgroundColor: Colors.black,
+                      insetPadding: EdgeInsets.zero,
+                      child: Stack(
+                        children: [
+                          InteractiveViewer(
+                            child: Center(
+                              child: Image.network(
+                                fullUrl,
+                                fit: BoxFit.contain,
+                              ),
+                            ),
+                          ),
+
+                          // ❌ CLOSE ICON
+                          Positioned(
+                            top: 40,
+                            right: 20,
+                            child: IconButton(
+                              icon: const Icon(
+                                Icons.close,
+                                color: Colors.white,
+                                size: 30,
+                              ),
+                              onPressed: () => Navigator.pop(context),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+                child: Container(
+                  width: 120,
+                  height: 120,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    image: DecorationImage(
+                      image: NetworkImage(fullUrl),
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return _invalidBox();
+          }).toList(),
+        )
+      ],
+    );
+  }
+//=======================
+
   String _formatDate(DateTime date) {
     return '${date.day}-${date.month}-${date.year}';
   }
@@ -712,52 +1327,10 @@ class _GenerateNcCompleteDetailsScreenState
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+//16/12
 // import 'dart:convert';
 // import 'dart:typed_data';
+// import 'package:flutter/foundation.dart';
 // import 'package:flutter/material.dart';
 // import 'package:flutter_speed_dial/flutter_speed_dial.dart';
 // import 'package:get/get.dart';
@@ -767,8 +1340,10 @@ class _GenerateNcCompleteDetailsScreenState
 // import 'package:venkatesh_buildcon_app/Api/Repo/project_repo.dart';
 // import 'package:venkatesh_buildcon_app/Api/ResponseModel/GenerateNcResponseModel/fetch_allnc_data_model.dart';
 // import 'package:venkatesh_buildcon_app/Api/ResponseModel/GenerateNcResponseModel/generate_nc_close_state_model.dart';
+// import 'package:venkatesh_buildcon_app/Api/ResponseModel/GenerateNcResponseModel/nc_routing_through_notification_res_model.dart';
 // import 'package:venkatesh_buildcon_app/Api/ResponseModel/notification_res_model.dart';
 // import 'package:venkatesh_buildcon_app/Api/Services/base_service.dart';
+// import 'package:venkatesh_buildcon_app/View/Constant/shared_prefs.dart';
 // import 'package:venkatesh_buildcon_app/View/Screen/BottomBarScreen/Dashboard/GenerateNc/generate_nc_details_screen.dart';
 // import 'package:venkatesh_buildcon_app/View/Utils/app_layout.dart';
 // import 'package:venkatesh_buildcon_app/View/Utils/extension.dart';
@@ -795,6 +1370,10 @@ class _GenerateNcCompleteDetailsScreenState
 //   final String? overallRemarks;
 //   final List<dynamic>? closeImage;
 //   final List<dynamic>? images;
+//   final String? ncStatus; // <-- backend status
+//   final String? approverRemark;
+//   //11/12
+//   final List<dynamic>? approverImages;
 
 //   GenerateNcCompleteDetailsScreen({
 //     super.key,
@@ -815,6 +1394,9 @@ class _GenerateNcCompleteDetailsScreenState
 //     this.overallRemarks,
 //     this.closeImage,
 //     this.images,
+//     this.ncStatus, // <-- backend status
+//     this.approverRemark,
+//     this.approverImages,
 //   });
 
 //   @override
@@ -824,35 +1406,86 @@ class _GenerateNcCompleteDetailsScreenState
 
 // class _GenerateNcCompleteDetailsScreenState
 //     extends State<GenerateNcCompleteDetailsScreen> {
+//   //06/12
+//   NcRoutingThroughNotificationModel? routedData;
+//   bool fromNotification = false;
+
 //   String state = "open";
 //   bool isFormSubmitted = false;
-//   bool isLoading = false; 
-  
+//   bool isLoading = false;
+//   String? userType; //27/11
 //   List<File> closeImages = [];
-
-//   //String? closeImageUrl;
 //   String? overallRemark;
-//   final TextEditingController _descriptionController = TextEditingController();
+//   String? _approverRemark;
+//   int? mergedNcId;
+//   List<File> approverImages = [];
 
+//   final TextEditingController _descriptionController = TextEditingController();
+//   final TextEditingController _approverRemarkController =
+//       TextEditingController(); //27/11
 //   final ImagePicker _picker = ImagePicker();
 //   int? ncId;
 
 //   @override
 //   void initState() {
 //     super.initState();
+//     // var args = Get.arguments;
+//     // if (args != null && args["screen"] == "notification") {
+//     //   fromNotification = true;
+//     //   routedData = args["ncRoutingData"];
+//     // }
+//     //16/12
+//     final Map<String, dynamic>? args = Get.arguments as Map<String, dynamic>?;
+
+//     if (args != null && args["screen"] == "notification") {
+//       fromNotification = true;
+//       routedData = args["ncRoutingData"] as NcRoutingThroughNotificationModel?;
+//     }
+//     //==================
+//     mergedNcId = fromNotification ? routedData?.ncId : widget.ncId;
+//     //16/12
+//     if (mergedNcId == null) {
+//       debugPrint(" mergedNcId is NULL – blocking screen build");
+//     }
+// //==================
+
+//     if (fromNotification && routedData != null) {
+//       _approverRemark = routedData!.approverRemark;
+//     }
 //     _loadState();
+//     _loadUserRole();
 //     overallRemark = widget.overallRemarks;
-//     //_descriptionController.text = widget.initialDescription ?? '';
+
+//     //  Pre-fill Maker images when NC is rejected
+//     if (fromNotification &&
+//         routedData?.status == "approver_reject" &&
+//         routedData?.closeImage != null) {
+//       // DO NOT overwrite existing picked images
+//       closeImages = [];
+//     }
+//   }
+
+//   Future<void> _loadUserRole() async {
+//     SharedPreferences prefs = await SharedPreferences.getInstance();
+//     userType = prefs.getString(SharedPreference.userType);
+//     print("Loaded User Type => $userType");
+//     setState(() {});
 //   }
 
 //   Future<void> _loadState() async {
 //     if (widget.ncId == null) return;
-
 //     SharedPreferences prefs = await SharedPreferences.getInstance();
-
 //     setState(() {
-//       state = prefs.getString('nc_state_${widget.ncId}') ?? "open";
-//       isFormSubmitted = state == "done";
+//       String status = widget.ncStatus?.toLowerCase() ?? "open";
+
+// // backend decides form mode
+//       if (status == "close") {
+//         isFormSubmitted = true;
+//         state = "done";
+//       } else {
+//         isFormSubmitted = false;
+//         state = "open";
+//       }
 //     });
 
 //     final directory = await getApplicationDocumentsDirectory();
@@ -864,14 +1497,6 @@ class _GenerateNcCompleteDetailsScreenState
 //       });
 //     }
 
-//     // final savedDescription =
-//     //     prefs.getString('overall_remarks_${widget.ncId}');
-//     // if (savedDescription != null && savedDescription.isNotEmpty) {
-//     //   setState(() {
-//     //     overallRemark = savedDescription;
-//     //     isFormSubmitted = true;
-//     //   });
-//     // }
 //     final savedRemark = prefs.getString('overall_remarks_${widget.ncId}');
 //     if (savedRemark != null && savedRemark.isNotEmpty) {
 //       setState(() {
@@ -886,155 +1511,6 @@ class _GenerateNcCompleteDetailsScreenState
 //     await prefs.setString('nc_state_${widget.ncId}', newState);
 //   }
 
-//   // Future<void> _saveImageLocally(File image) async {
-//   //   final directory = await getApplicationDocumentsDirectory();
-//   //   final String path = '${directory.path}/close_image_${widget.ncId}.png';
-//   //   await image.copy(path);
-//   // }
-
-//   // Updated _pickImage method with pen remark functionality 25/11
-//   // Future<void> _pickImage(ImageSource source) async {
-//   //   final XFile? pickedFile = await _picker.pickImage(source: source);
-
-//   //   if (pickedFile != null) {
-//   //     final File originalImage = File(pickedFile.path);
-
-//   //     // Open pen remark editor
-//   //     final File? editedImage = await _openPenRemarkEditor(originalImage);
-
-//   //     if (editedImage != null) {
-//   //       setState(() {
-//   //         closeImage = editedImage;
-//   //       });
-//   //     }
-//   //   }
-//   // }
-
-//   // Pen Remark Editor Function 25/11
-//   // Future<File?> _openPenRemarkEditor(File imageFile) async {
-//   //   final GlobalKey<ImagePainterState> painterKey =
-//   //       GlobalKey<ImagePainterState>();
-
-//   //   return await showDialog<File?>(
-//   //     context: context,
-//   //     builder: (context) {
-//   //       return Dialog(
-//   //         insetPadding: const EdgeInsets.all(10),
-//   //         backgroundColor: Colors.white,
-//   //         child: Column(
-//   //           children: [
-//   //             // Top Bar with Cancel & Done buttons
-//   //             Padding(
-//   //               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-//   //               child: Row(
-//   //                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
-//   //                 children: [
-//   //                   TextButton(
-//   //                     onPressed: () => Navigator.pop(context),
-//   //                     child: const Text("Cancel",
-//   //                         style: TextStyle(color: Colors.red)),
-//   //                   ),
-//   //                   const Text(
-//   //                     "Pen Remark",
-//   //                     style: TextStyle(
-//   //                       fontSize: 18,
-//   //                       fontWeight: FontWeight.bold,
-//   //                       color: Colors.black87,
-//   //                     ),
-//   //                   ),
-//   //                   TextButton(
-//   //                     onPressed: () async {
-//   //                       try {
-//   //                         // Export the edited image with drawing
-//   //                         final imageBytes =
-//   //                             await painterKey.currentState?.exportImage();
-
-//   //                         if (imageBytes != null) {
-//   //                           final directory =
-//   //                               await getApplicationDocumentsDirectory();
-//   //                           final String filePath =
-//   //                               '${directory.path}/close_edited_${DateTime.now().millisecondsSinceEpoch}.png';
-//   //                           final File editedFile = File(filePath);
-//   //                           await editedFile.writeAsBytes(imageBytes);
-//   //                           Navigator.pop(context, editedFile);
-//   //                         } else {
-//   //                           Navigator.pop(context, imageFile); // fallback
-//   //                         }
-//   //                       } catch (e) {
-//   //                         debugPrint("⚠️ Error exporting image: $e");
-//   //                         Navigator.pop(context, imageFile);
-//   //                       }
-//   //                     },
-//   //                     child: const Text("Save",
-//   //                         style: TextStyle(color: Colors.blue)),
-//   //                   ),
-//   //                 ],
-//   //               ),
-//   //             ),
-
-//   //             // Drawing Area
-//   //             Expanded(
-//   //               child: ImagePainter.file(
-//   //                 imageFile,
-//   //                 key: painterKey,
-//   //                 scalable: true,
-//   //                 initialPaintMode: PaintMode.freeStyle,
-//   //                 initialStrokeWidth: 2,
-//   //                 colors: [Colors.red, Colors.black, Colors.blue, Colors.green],
-//   //               ),
-//   //             ),
-//   //           ],
-//   //         ),
-//   //       );
-//   //     },
-//   //   );
-//   // }
-
-//   // View image in full screen 25/11
-//   // void _viewImageFullScreen(File imageFile) {
-//   //   showDialog(
-//   //     context: context,
-//   //     builder: (_) => Dialog(
-//   //       insetPadding: EdgeInsets.zero,
-//   //       backgroundColor: Colors.black,
-//   //       child: Stack(
-//   //         children: [
-//   //           InteractiveViewer(
-//   //             child: Center(
-//   //               child: Image.file(
-//   //                 imageFile,
-//   //                 fit: BoxFit.contain,
-//   //               ),
-//   //             ),
-//   //           ),
-//   //           Positioned(
-//   //             top: 40,
-//   //             right: 20,
-//   //             child: IconButton(
-//   //               icon: const Icon(Icons.close, color: Colors.white, size: 30),
-//   //               onPressed: () => Navigator.pop(context),
-//   //             ),
-//   //           ),
-//   //         ],
-//   //       ),
-//   //     ),
-//   //   );
-//   // }
-
-//   // Future<String?> _uploadImage() async {
-//   //   if (closeImage == null) return null;
-
-//   //   try {
-//   //     Uint8List imageBytes = await closeImage!.readAsBytes();
-//   //     String base64Image = base64Encode(imageBytes);
-//   //     return 'data:image/jpeg;base64, $base64Image';
-//   //   } catch (e) {
-//   //     throw Exception(
-//   //       "Failed to upload image: $e",
-//   //     );
-//   //   }
-//   // }
-
 //   void _showSnackbar(String message, {bool isSuccess = true}) {
 //     if (isSuccess) {
 //       successSnackBar("Success", message);
@@ -1043,120 +1519,236 @@ class _GenerateNcCompleteDetailsScreenState
 //     }
 //   }
 
+//   Future<void> _handleApproveReject(String action) async {
+//     if (_approverRemarkController.text.isEmpty) {
+//       _showSnackbar("Approver remarks is required.", isSuccess: false);
+//       return;
+//     }
+//     //16/12
+//     if (approverImages.isEmpty) {
+//       _showSnackbar("Approver image is required.", isSuccess: false);
+//       return;
+//     }
+//     //==================
+//     setState(() {
+//       isLoading = true;
+//     });
+//     try {
+//       List<Map<String, dynamic>> encodedImages = [];
+//       for (File img in approverImages) {
+//         Uint8List bytes = await img.readAsBytes();
+//         encodedImages.add({
+//           "approver_image": "data:image/jpeg;base64,${base64Encode(bytes)}",
+//         });
+//       }
+
+//       Map<String, dynamic> body = {
+//         "nc_id": mergedNcId,
+//         "approver_remark": _approverRemarkController.text,
+//         "close_images": encodedImages, // REQUIRED BY BACKEND
+//         "action": action,
+//       };
+
+//       var response = await ProjectRepo().approverRejectNcRepo(map: body);
+//       // if (response.status == "success") {
+
+//       if (response != null && response.status == "success") {
+//         if (response != null && response.status == "success") {
+//           _showSnackbar("NC $action successfully!");
+//           Navigator.pushReplacement(
+//             context,
+//             MaterialPageRoute(
+//               builder: (context) => const GenerateNcDetailsScreen(),
+//             ),
+//           );
+
+//           dynamic refreshed;
+//           if (fromNotification) {
+//             var res = await ProjectRepo()
+//                 .getNotificationRoutingForNc(map: {"nc_id": mergedNcId});
+//             if (res != null && res.status == "success") {
+//               refreshed = res.nc;
+//               Navigator.pop(context, {
+//                 "updatedApproverRemark": refreshed.approverRemark,
+//               });
+//               return;
+//             }
+//           } else {
+//             FetchAllNcDataResponseModel updatedList =
+//                 await ProjectRepo().ncfetchalldataRepo(forceRefresh: true);
+//             refreshed = updatedList.fetchNcData.firstWhere(
+//               (e) => e.ncId == mergedNcId,
+//               orElse: () => FetchNcData(),
+//             );
+//           }
+//         }
+//       } else {
+//         _showSnackbar(response.message ?? "Failed", isSuccess: false);
+//       }
+//     } catch (e) {
+//       _showSnackbar("Error: $e", isSuccess: false);
+//     }
+//     //13/12
+//     finally {
+//       setState(() {
+//         isLoading = false; //
+//       });
+//     }
+//   }
+
+//   Future<void> _handleApproverClose() async {
+//     if (_approverRemarkController.text.isEmpty) {
+//       _showSnackbar("Approver remarks is required.", isSuccess: false);
+//       return;
+//     }
+//     //16/12
+//     if (approverImages.isEmpty) {
+//       _showSnackbar("Approver image is required.", isSuccess: false);
+//       return;
+//     }
+//     //==================
+
+//     setState(() {
+//       isLoading = true;
+//     });
+
+//     try {
+//       // STEP 1: Convert approver images to base64
+//       List<String> encodedImages = [];
+
+//       for (File img in approverImages) {
+//         Uint8List bytes = await img.readAsBytes();
+//         encodedImages.add(
+//           "data:image/jpeg;base64,${base64Encode(bytes)}",
+//         );
+//       }
+
+//       // STEP 2: Prepare request body
+//       Map<String, dynamic> body = {
+//         "nc_id": mergedNcId,
+//         "approver_remark": _approverRemarkController.text,
+//         // "approver_image": encodedImages,
+//         //15/12
+//         "approver_close_images": encodedImages,
+//       };
+
+//       //  STEP 3: Call API
+//       var response = await ProjectRepo().approverCloseNcRepo(map: body);
+
+//       if (response != null && response.status == "success") {
+//         _showSnackbar("NC closed successfully!");
+
+//         Navigator.pushReplacement(
+//           context,
+//           MaterialPageRoute(
+//             builder: (context) => const GenerateNcDetailsScreen(),
+//           ),
+//         );
+
+//         if (fromNotification) {
+//           var res = await ProjectRepo()
+//               .getNotificationRoutingForNc(map: {"nc_id": mergedNcId});
+//           if (res != null && res.status == "success") {
+//             Navigator.pop(context, {
+//               "updatedApproverRemark": res.nc?.approverRemark,
+//             });
+//           }
+//         }
+//       } else {
+//         _showSnackbar("Failed to close NC", isSuccess: false);
+//       }
+//     } catch (e) {
+//       _showSnackbar("Error: $e", isSuccess: false);
+//     } finally {
+//       setState(() {
+//         isLoading = false;
+//       });
+//     }
+//   }
+
 //   Future<void> _submitForm() async {
 //     if (overallRemark == null || overallRemark!.isEmpty) {
 //       _showSnackbar("Description is required.", isSuccess: false);
 //       return;
 //     }
-//     // if (closeImages == null) {
-//     //   _showSnackbar("Close image is required.", isSuccess: false);
-//     //   return;
-//     // }
 //     if (closeImages.isEmpty) {
-//       _showSnackbar("Close image is required.", isSuccess: false);
+//       _showSnackbar("Rectified image is required.", isSuccess: false);
 //       return;
 //     }
-
 //     setState(() {
 //       isLoading = true;
 //     });
-// //
-
 //     try {
-//       //String? base64Image = await _uploadImage();
 //       List<String> encodedImages = [];
-
 //       for (File img in closeImages) {
 //         Uint8List bytes = await img.readAsBytes();
 //         encodedImages.add("data:image/jpeg;base64,${base64Encode(bytes)}");
 //       }
-// // body['image'] = encodedImages;
 //       Map<String, dynamic> body = {
-//         'nc_id': widget.ncId,
+//         // 'nc_id': widget.ncId,
+//         //08/12
+//         'nc_id': mergedNcId,
 //         'status': state,
 //         'overall_remarks': overallRemark,
-//         //'image': base64Image ?? '',
 //         'image': encodedImages,
 //       };
-
 //       var response =
-//           await ProjectRepo().closencstateRepo(widget.ncId as int, map: body);
-
+//           await ProjectRepo().closencstateRepo(mergedNcId!, map: body);
 //       if (response is GenerateNcCloseStateResponseModel) {
 //         if (response.status == 'success') {
 //           _showSnackbar("NC closed successfully!");
 //           setState(() {
 //             state = "done";
 //             isFormSubmitted = true;
-//             isLoading = false; // ✅ Hide loading 17/11
+//             isLoading = false;
 //           });
 //           _saveState("done");
-//           // _saveImageLocally(closeImages!);
-
 //           SharedPreferences prefs = await SharedPreferences.getInstance();
 //           await prefs.setString(
-//               'overall_remarks_${widget.ncId}', overallRemark!);
-
-          
-//           // FETCH UPDATED NC FROM BACKEND (VERY IMPORTANT)
-//           var updatedNcList = await ProjectRepo().ncfetchalldataRepo();
-
-// // Find the NC that was just updated
-//           var updatedNc = updatedNcList.fetchNcData
-//               .firstWhere((e) => e.ncId == widget.ncId);
-
-// // NOW NAVIGATE WITH UPDATED DATA
+//               //'overall_remarks_${widget.ncId}', overallRemark!);
+//               //08/12
+//               'overall_remarks_$mergedNcId',
+//               overallRemark!);
+//           FetchAllNcDataResponseModel updatedNcList;
+//           try {
+//             updatedNcList =
+//                 await ProjectRepo().ncfetchalldataRepo(forceRefresh: true);
+//           } catch (e) {
+//             updatedNcList = await ProjectRepo().ncfetchalldataRepo();
+//           }
+//           // Find the NC that was just updated
+//           var updatedNc = updatedNcList.fetchNcData.firstWhere(
+//               (e) => e.ncId == mergedNcId,
+//               orElse: () => FetchNcData());
 //           Navigator.pushReplacement(
 //             context,
 //             MaterialPageRoute(
-//               builder: (context) => GenerateNcCompleteDetailsScreen(
-//                 ncId: updatedNc.ncId,
-//                 projectId: updatedNc.projectInfoName,
-//                 towerId: updatedNc.projectTowerName,
-//                 floorId: updatedNc.projectFloorName,
-//                 flatId: updatedNc.projectFlatsName,
-//                 activityId: updatedNc.projectActivityName,
-//                 activityTypeId: updatedNc.projectActTypeName,
-//                 checklistLineId: updatedNc.projectCheckLineName,
-//                 initialDescription: updatedNc.description,
-//                 rectifiedImage: updatedNc.rectifiedImages,
-//                 projectCreateDate: updatedNc.projectCreateDate,
-//                 projectResponsible: updatedNc.projectResponsible,
-//                 customChecklistItem: updatedNc.customChecklistItem,
-//                 flagCategory: updatedNc.flagCategory,
-
-//                 //
-//                 overallRemarks: updatedNc.overallRemarks,
-//                 closeImage: updatedNc.closeImage,
+//               builder: (context) => const GenerateNcDetailsScreen(
+//                 fromMaker: true,
 //               ),
 //             ),
 //           );
-// //==========================>
 //         } else {
-          
 //           setState(() {
-//             isLoading = false; // ✅ Hide loading
+//             isLoading = false;
 //           });
-//           //
 //           _showSnackbar(response.message ?? "Failed to submit form.",
 //               isSuccess: false);
 //         }
 //       } else {
-        
-//         debugPrint("Response type: ${response.runtimeType}");
+//         // If API returned non-standard response but request still succeeded
 //         _showSnackbar("NC closed successfully!");
 //         setState(() {
 //           state = "done";
 //           isFormSubmitted = true;
-         
-//           isLoading = false; 
+//           isLoading = false;
 //         });
 //         _saveState("done");
-//         //  _saveImageLocally(closeImages!);
 
 //         SharedPreferences prefs = await SharedPreferences.getInstance();
-//         await prefs.setString('overall_remarks_${widget.ncId}', overallRemark!);
-
+//         // await prefs.setString('overall_remarks_${widget.ncId}', overallRemark!);
+//         //08/12
+//         await prefs.setString('overall_remarks_$mergedNcId', overallRemark!);
 //         Navigator.pushReplacement(
 //           context,
 //           MaterialPageRoute(
@@ -1166,24 +1758,17 @@ class _GenerateNcCompleteDetailsScreenState
 //       }
 //     } catch (e) {
 //       debugPrint("Error in _submitForm: $e");
-
-      
 //       if (e.toString().contains('Connection closed while receiving data') ||
 //           e.toString().contains('ClientException')) {
-        
 //         _showSnackbar("NC closed successfully!");
 //         setState(() {
 //           state = "done";
 //           isFormSubmitted = true;
-          
-//           isLoading = false; 
+//           isLoading = false;
 //         });
 //         _saveState("done");
-//         // _saveImageLocally(closeImages!);
-
 //         SharedPreferences prefs = await SharedPreferences.getInstance();
-//         await prefs.setString('overall_remarks_${widget.ncId}', overallRemark!);
-
+//         await prefs.setString('overall_remarks_$mergedNcId', overallRemark!);
 //         Navigator.pushReplacement(
 //           context,
 //           MaterialPageRoute(
@@ -1191,18 +1776,14 @@ class _GenerateNcCompleteDetailsScreenState
 //           ),
 //         );
 //       } else {
-//         //17/11
 //         setState(() {
-//           isLoading = false; // ✅ Hide loading
+//           isLoading = false;
 //         });
-//         //
-//         // Actual error occurred
 //         _showSnackbar("Failed to submit form: ${e.toString()}",
 //             isSuccess: false);
 //       }
 //     }
 //   }
-// //===========================>
 
 //   void _toggleState() {
 //     if (state == "done") {
@@ -1221,16 +1802,55 @@ class _GenerateNcCompleteDetailsScreenState
 //   }
 
 //   @override
+//   void dispose() {
+//     _descriptionController.dispose();
+//     super.dispose();
+//   }
+
+//   @override
 //   Widget build(BuildContext context) {
 //     double h = MediaQuery.of(context).size.height;
 //     double w = MediaQuery.of(context).size.width;
+//     //16/12
+//     if (fromNotification && routedData == null) {
+//       return const Scaffold(
+//         body: Center(child: CircularProgressIndicator()),
+//       );
+//     }
+// //==================
 
-    
+//     //06/12
+//     final String? mergedStatus =
+//         fromNotification ? routedData?.status : widget.ncStatus;
+
+//     final List<dynamic>? mergedCloseImages =
+//         fromNotification ? routedData?.closeImage : widget.closeImage;
+
+//     final String? mergedOverallRemarks =
+//         fromNotification ? routedData?.overallRemarks : widget.overallRemarks;
+
+//     final String? mergedApproverRemark =
+//         fromNotification ? routedData?.approverRemark : widget.approverRemark;
+
+//     String backendStatus = mergedStatus?.toLowerCase() ?? "";
+//     //11/12
+
+//     List<dynamic> mergedApproverImages = [];
+
+//     if (fromNotification) {
+//       mergedApproverImages = routedData?.approverImages ?? [];
+//     } else {
+//       mergedApproverImages = widget.approverImages ?? [];
+//     }
+// //======================
+
+//     bool isMaker = userType?.toLowerCase() == "maker";
+
+//     bool backendClosed = backendStatus == "close";
 
 //     return Stack(
 //       children: [
 //         Scaffold(
-//           //
 //           appBar: AppBarWidget(
 //             title: widget.flagCategory?.boldRobotoTextStyle(fontSize: 20),
 //           ),
@@ -1240,109 +1860,756 @@ class _GenerateNcCompleteDetailsScreenState
 //               crossAxisAlignment: CrossAxisAlignment.start,
 //               children: [
 //                 _buildDetailRow(
-//                     "Date",
-//                     widget.projectCreateDate != null
-//                         ? _formatDate(widget.projectCreateDate!)
-//                         : "Not Provided"),
-//                 _buildDetailRow("Flag Category", widget.flagCategory),
+//                   "Date",
+//                   fromNotification
+//                       ? (routedData?.projectCreateDate != null &&
+//                               routedData!.projectCreateDate.isNotEmpty
+//                           ? _formatDate(DateTime.tryParse(
+//                                   routedData!.projectCreateDate) ??
+//                               DateTime.now())
+//                           : "Not Provided")
+//                       : (widget.projectCreateDate != null
+//                           ? _formatDate(widget.projectCreateDate!)
+//                           : "Not Provided"),
+//                 ),
+
 //                 _buildDetailRow(
-//                     "Project Responsible", widget.projectResponsible),
-//                 _buildDetailRow("Project Name", widget.projectId),
-//                 _buildDetailRow("Tower Name", widget.towerId),
-//                 _buildDetailRow("Floor", widget.floorId ?? "No Floor Data"),
-//                 _buildDetailRow("Flat", widget.flatId ?? "No Flat Data"),
-//                 _buildDetailRow("Activity", widget.activityId),
-//                 _buildDetailRow("Activity Type", widget.activityTypeId),
-//                 _buildDetailRow("Checklist Line", widget.checklistLineId),
-//                 _buildDetailRow("Custom Checklist",
-//                     widget.customChecklistItem ?? "Not Provided"),
-//                 _buildDetailRow("Description", widget.initialDescription),
-//                 (widget.rectifiedImage != null &&
-//                         widget.rectifiedImage!.isNotEmpty)
-//                     ? _buildRectifiedImages(widget.rectifiedImage!)
+//                   "Flag Category",
+//                   fromNotification
+//                       ? routedData?.flagCategory
+//                       : widget.flagCategory,
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Project Responsible",
+//                   fromNotification
+//                       ? routedData?.projectResponsible
+//                       : widget.projectResponsible,
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Project Name",
+//                   fromNotification
+//                       ? routedData?.projectInfoName
+//                       : widget.projectId,
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Tower Name",
+//                   fromNotification
+//                       ? routedData?.projectTowerName
+//                       : widget.towerId,
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Floor",
+//                   fromNotification
+//                       ? (routedData?.projectFloorName?.isNotEmpty == true
+//                           ? routedData?.projectFloorName
+//                           : "No Floor Data")
+//                       : (widget.floorId ?? "No Floor Data"),
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Flat",
+//                   fromNotification
+//                       ? (routedData?.projectFlatsName?.isNotEmpty == true
+//                           ? routedData?.projectFlatsName
+//                           : "No Flat Data")
+//                       : (widget.flatId ?? "No Flat Data"),
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Activity",
+//                   fromNotification
+//                       ? routedData?.projectActivityName
+//                       : widget.activityId,
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Activity Type",
+//                   fromNotification
+//                       ? routedData?.projectActTypeName
+//                       : widget.activityTypeId,
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Checklist Line",
+//                   fromNotifi
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+//19/12
+// import 'dart:convert';
+// import 'dart:typed_data';
+// import 'package:flutter/foundation.dart';
+// import 'package:flutter/material.dart';
+// import 'package:flutter_speed_dial/flutter_speed_dial.dart';
+// import 'package:get/get.dart';
+// import 'package:image_picker/image_picker.dart';
+// import 'package:path_provider/path_provider.dart';
+// import 'dart:io';
+// import 'package:venkatesh_buildcon_app/Api/Repo/project_repo.dart';
+// import 'package:venkatesh_buildcon_app/Api/ResponseModel/GenerateNcResponseModel/fetch_allnc_data_model.dart';
+// import 'package:venkatesh_buildcon_app/Api/ResponseModel/GenerateNcResponseModel/generate_nc_close_state_model.dart';
+// import 'package:venkatesh_buildcon_app/Api/ResponseModel/GenerateNcResponseModel/nc_routing_through_notification_res_model.dart';
+// import 'package:venkatesh_buildcon_app/Api/ResponseModel/notification_res_model.dart';
+// import 'package:venkatesh_buildcon_app/Api/Services/base_service.dart';
+// import 'package:venkatesh_buildcon_app/View/Constant/shared_prefs.dart';
+// import 'package:venkatesh_buildcon_app/View/Screen/BottomBarScreen/Dashboard/GenerateNc/generate_nc_details_screen.dart';
+// import 'package:venkatesh_buildcon_app/View/Utils/app_layout.dart';
+// import 'package:venkatesh_buildcon_app/View/Utils/extension.dart';
+// import 'package:venkatesh_buildcon_app/View/Widgets/app_bar.dart';
+// import 'package:shared_preferences/shared_preferences.dart';
+// import 'package:image_painter/image_painter.dart';
+// import 'package:venkatesh_buildcon_app/View/Screen/BottomBarScreen/Dashboard/GenerateNc/nc_image_capture_screen.dart';
+
+// class GenerateNcCompleteDetailsScreen extends StatefulWidget {
+//   final String? projectId;
+//   final String? towerId;
+//   final String? floorId;
+//   final String? flatId;
+//   final String? projectResponsible;
+//   final String? flagCategory;
+//   final String? activityId;
+//   final String? activityTypeId;
+//   final String? checklistLineId;
+//   final String? initialDescription;
+//   final List<dynamic>? rectifiedImage;
+//   final DateTime? projectCreateDate;
+//   int? ncId;
+//   final String? customChecklistItem;
+//   final String? overallRemarks;
+//   final List<dynamic>? closeImage;
+//   final List<dynamic>? images;
+//   final String? ncStatus; // <-- backend status
+//   final String? approverRemark;
+//   //11/12
+//   final List<dynamic>? approverImages;
+
+//   GenerateNcCompleteDetailsScreen({
+//     super.key,
+//     this.projectId,
+//     this.towerId,
+//     this.floorId,
+//     this.flatId,
+//     this.flagCategory,
+//     this.activityId,
+//     this.activityTypeId,
+//     this.checklistLineId,
+//     this.initialDescription,
+//     this.rectifiedImage,
+//     this.projectCreateDate,
+//     this.ncId,
+//     this.projectResponsible,
+//     this.customChecklistItem,
+//     this.overallRemarks,
+//     this.closeImage,
+//     this.images,
+//     this.ncStatus, // <-- backend status
+//     this.approverRemark,
+//     this.approverImages,
+//   });
+
+//   @override
+//   State<GenerateNcCompleteDetailsScreen> createState() =>
+//       _GenerateNcCompleteDetailsScreenState();
+// }
+
+// class _GenerateNcCompleteDetailsScreenState
+//     extends State<GenerateNcCompleteDetailsScreen> {
+//   //06/12
+//   NcRoutingThroughNotificationModel? routedData;
+//   bool fromNotification = false;
+
+//   String state = "open";
+//   bool isFormSubmitted = false;
+//   bool isLoading = false;
+//   String? userType; //27/11
+//   List<File> closeImages = [];
+//   String? overallRemark;
+//   String? _approverRemark;
+//   int? mergedNcId;
+//   List<File> approverImages = [];
+
+//   final TextEditingController _descriptionController = TextEditingController();
+//   final TextEditingController _approverRemarkController =
+//       TextEditingController(); //27/11
+//   final ImagePicker _picker = ImagePicker();
+//   int? ncId;
+
+//   @override
+//   void initState() {
+//     super.initState();
+//     var args = Get.arguments;
+//     if (args != null && args["screen"] == "notification") {
+//       fromNotification = true;
+//       routedData = args["ncRoutingData"];
+//     }
+//     mergedNcId = fromNotification ? routedData?.ncId : widget.ncId;
+
+//     if (fromNotification && routedData != null) {
+//       _approverRemark = routedData!.approverRemark;
+//     }
+//     _loadState();
+//     _loadUserRole();
+//     overallRemark = widget.overallRemarks;
+
+//     //  Pre-fill Maker images when NC is rejected
+//     if (fromNotification &&
+//         routedData?.status == "approver_reject" &&
+//         routedData?.closeImage != null) {
+//       // DO NOT overwrite existing picked images
+//       closeImages = [];
+//     }
+//   }
+
+//   Future<void> _loadUserRole() async {
+//     SharedPreferences prefs = await SharedPreferences.getInstance();
+//     userType = prefs.getString(SharedPreference.userType);
+//     print("Loaded User Type => $userType");
+//     setState(() {});
+//   }
+
+//   Future<void> _loadState() async {
+//     if (widget.ncId == null) return;
+//     SharedPreferences prefs = await SharedPreferences.getInstance();
+//     setState(() {
+//       String status = widget.ncStatus?.toLowerCase() ?? "open";
+
+// // backend decides form mode
+//       if (status == "close") {
+//         isFormSubmitted = true;
+//         state = "done";
+//       } else {
+//         isFormSubmitted = false;
+//         state = "open";
+//       }
+//     });
+
+//     final directory = await getApplicationDocumentsDirectory();
+//     final String path = '${directory.path}/close_image_${widget.ncId}.png';
+//     final File imageFile = File(path);
+//     if (await imageFile.exists()) {
+//       setState(() {
+//         closeImages = [imageFile];
+//       });
+//     }
+
+//     final savedRemark = prefs.getString('overall_remarks_${widget.ncId}');
+//     if (savedRemark != null && savedRemark.isNotEmpty) {
+//       setState(() {
+//         overallRemark = savedRemark;
+//       });
+//     }
+//   }
+
+//   Future<void> _saveState(String newState) async {
+//     if (widget.ncId == null) return;
+//     SharedPreferences prefs = await SharedPreferences.getInstance();
+//     await prefs.setString('nc_state_${widget.ncId}', newState);
+//   }
+
+//   void _showSnackbar(String message, {bool isSuccess = true}) {
+//     if (isSuccess) {
+//       successSnackBar("Success", message);
+//     } else {
+//       errorSnackBar("Error", message);
+//     }
+//   }
+
+//   Future<void> _handleApproveReject(String action) async {
+//     if (_approverRemarkController.text.isEmpty) {
+//       _showSnackbar("Approver remarks is required.", isSuccess: false);
+//       return;
+//     }
+//     //16/12
+//     if (approverImages.isEmpty) {
+//       _showSnackbar("Approver image is required.", isSuccess: false);
+//       return;
+//     }
+//     //==================
+//     setState(() {
+//       isLoading = true;
+//     });
+//     try {
+//       List<Map<String, dynamic>> encodedImages = [];
+//       for (File img in approverImages) {
+//         Uint8List bytes = await img.readAsBytes();
+//         encodedImages.add({
+//           "approver_image": "data:image/jpeg;base64,${base64Encode(bytes)}",
+//         });
+//       }
+
+//       Map<String, dynamic> body = {
+//         "nc_id": mergedNcId,
+//         "approver_remark": _approverRemarkController.text,
+//         "close_images": encodedImages, // REQUIRED BY BACKEND
+//         "action": action,
+//       };
+
+//       var response = await ProjectRepo().approverRejectNcRepo(map: body);
+//       // if (response.status == "success") {
+
+//       if (response != null && response.status == "success") {
+//         if (response != null && response.status == "success") {
+//           _showSnackbar("NC $action successfully!");
+//           Navigator.pushReplacement(
+//             context,
+//             MaterialPageRoute(
+//               builder: (context) => const GenerateNcDetailsScreen(),
+//             ),
+//           );
+
+//           dynamic refreshed;
+//           if (fromNotification) {
+//             var res = await ProjectRepo()
+//                 .getNotificationRoutingForNc(map: {"nc_id": mergedNcId});
+//             if (res != null && res.status == "success") {
+//               refreshed = res.nc;
+//               Navigator.pop(context, {
+//                 "updatedApproverRemark": refreshed.approverRemark,
+//               });
+//               return;
+//             }
+//           } else {
+//             FetchAllNcDataResponseModel updatedList =
+//                 await ProjectRepo().ncfetchalldataRepo(forceRefresh: true);
+//             refreshed = updatedList.fetchNcData.firstWhere(
+//               (e) => e.ncId == mergedNcId,
+//               orElse: () => FetchNcData(),
+//             );
+//           }
+//         }
+//       } else {
+//         _showSnackbar(response.message ?? "Failed", isSuccess: false);
+//       }
+//     } catch (e) {
+//       _showSnackbar("Error: $e", isSuccess: false);
+//     }
+//     //13/12
+//     finally {
+//       setState(() {
+//         isLoading = false; //
+//       });
+//     }
+//   }
+
+//   Future<void> _handleApproverClose() async {
+//     if (_approverRemarkController.text.isEmpty) {
+//       _showSnackbar("Approver remarks is required.", isSuccess: false);
+//       return;
+//     }
+//     //16/12
+//     if (approverImages.isEmpty) {
+//       _showSnackbar("Approver image is required.", isSuccess: false);
+//       return;
+//     }
+//     //==================
+
+//     setState(() {
+//       isLoading = true;
+//     });
+
+//     try {
+//       // STEP 1: Convert approver images to base64
+//       List<String> encodedImages = [];
+
+//       for (File img in approverImages) {
+//         Uint8List bytes = await img.readAsBytes();
+//         encodedImages.add(
+//           "data:image/jpeg;base64,${base64Encode(bytes)}",
+//         );
+//       }
+
+//       // STEP 2: Prepare request body
+//       Map<String, dynamic> body = {
+//         "nc_id": mergedNcId,
+//         "approver_remark": _approverRemarkController.text,
+//         // "approver_image": encodedImages,
+//         //15/12
+//         "approver_close_images": encodedImages,
+//       };
+
+//       //  STEP 3: Call API
+//       var response = await ProjectRepo().approverCloseNcRepo(map: body);
+
+//       if (response != null && response.status == "success") {
+//         _showSnackbar("NC closed successfully!");
+
+//         Navigator.pushReplacement(
+//           context,
+//           MaterialPageRoute(
+//             builder: (context) => const GenerateNcDetailsScreen(),
+//           ),
+//         );
+
+//         if (fromNotification) {
+//           var res = await ProjectRepo()
+//               .getNotificationRoutingForNc(map: {"nc_id": mergedNcId});
+//           if (res != null && res.status == "success") {
+//             Navigator.pop(context, {
+//               "updatedApproverRemark": res.nc?.approverRemark,
+//             });
+//           }
+//         }
+//       } else {
+//         _showSnackbar("Failed to close NC", isSuccess: false);
+//       }
+//     } catch (e) {
+//       _showSnackbar("Error: $e", isSuccess: false);
+//     } finally {
+//       setState(() {
+//         isLoading = false;
+//       });
+//     }
+//   }
+
+//   Future<void> _submitForm() async {
+//     if (overallRemark == null || overallRemark!.isEmpty) {
+//       _showSnackbar("Description is required.", isSuccess: false);
+//       return;
+//     }
+//     if (closeImages.isEmpty) {
+//       _showSnackbar("Maker image is required.", isSuccess: false);
+//       return;
+//     }
+//     setState(() {
+//       isLoading = true;
+//     });
+//     try {
+//       List<String> encodedImages = [];
+//       for (File img in closeImages) {
+//         Uint8List bytes = await img.readAsBytes();
+//         encodedImages.add("data:image/jpeg;base64,${base64Encode(bytes)}");
+//       }
+//       Map<String, dynamic> body = {
+//         // 'nc_id': widget.ncId,
+//         //08/12
+//         'nc_id': mergedNcId,
+//         'status': state,
+//         'overall_remarks': overallRemark,
+//         'image': encodedImages,
+//       };
+//       var response =
+//           await ProjectRepo().closencstateRepo(mergedNcId!, map: body);
+//       if (response is GenerateNcCloseStateResponseModel) {
+//         if (response.status == 'success') {
+//           _showSnackbar("NC closed successfully!");
+//           setState(() {
+//             state = "done";
+//             isFormSubmitted = true;
+//             isLoading = false;
+//           });
+//           _saveState("done");
+//           SharedPreferences prefs = await SharedPreferences.getInstance();
+//           await prefs.setString(
+//               //'overall_remarks_${widget.ncId}', overallRemark!);
+//               //08/12
+//               'overall_remarks_$mergedNcId',
+//               overallRemark!);
+//           FetchAllNcDataResponseModel updatedNcList;
+//           try {
+//             updatedNcList =
+//                 await ProjectRepo().ncfetchalldataRepo(forceRefresh: true);
+//           } catch (e) {
+//             updatedNcList = await ProjectRepo().ncfetchalldataRepo();
+//           }
+//           // Find the NC that was just updated
+//           var updatedNc = updatedNcList.fetchNcData.firstWhere(
+//               (e) => e.ncId == mergedNcId,
+//               orElse: () => FetchNcData());
+//           Navigator.pushReplacement(
+//             context,
+//             MaterialPageRoute(
+//               builder: (context) => const GenerateNcDetailsScreen(
+//                 fromMaker: true,
+//               ),
+//             ),
+//           );
+//         } else {
+//           setState(() {
+//             isLoading = false;
+//           });
+//           _showSnackbar(response.message ?? "Failed to submit form.",
+//               isSuccess: false);
+//         }
+//       } else {
+//         // If API returned non-standard response but request still succeeded
+//         _showSnackbar("NC closed successfully!");
+//         setState(() {
+//           state = "done";
+//           isFormSubmitted = true;
+//           isLoading = false;
+//         });
+//         _saveState("done");
+
+//         SharedPreferences prefs = await SharedPreferences.getInstance();
+//         // await prefs.setString('overall_remarks_${widget.ncId}', overallRemark!);
+//         //08/12
+//         await prefs.setString('overall_remarks_$mergedNcId', overallRemark!);
+//         Navigator.pushReplacement(
+//           context,
+//           MaterialPageRoute(
+//             builder: (context) => GenerateNcDetailsScreen(),
+//           ),
+//         );
+//       }
+//     } catch (e) {
+//       debugPrint("Error in _submitForm: $e");
+//       if (e.toString().contains('Connection closed while receiving data') ||
+//           e.toString().contains('ClientException')) {
+//         _showSnackbar("NC closed successfully!");
+//         setState(() {
+//           state = "done";
+//           isFormSubmitted = true;
+//           isLoading = false;
+//         });
+//         _saveState("done");
+//         SharedPreferences prefs = await SharedPreferences.getInstance();
+//         await prefs.setString('overall_remarks_$mergedNcId', overallRemark!);
+//         Navigator.pushReplacement(
+//           context,
+//           MaterialPageRoute(
+//             builder: (context) => GenerateNcDetailsScreen(),
+//           ),
+//         );
+//       } else {
+//         setState(() {
+//           isLoading = false;
+//         });
+//         _showSnackbar("Failed to submit form: ${e.toString()}",
+//             isSuccess: false);
+//       }
+//     }
+//   }
+
+//   void _toggleState() {
+//     if (state == "done") {
+//       _showSnackbar("Cannot change state after submission.", isSuccess: false);
+//       return;
+//     }
+
+//     setState(() {
+//       if (state == "open") {
+//         state = "close";
+//       } else if (state == "close") {
+//         state = "open";
+//       }
+//     });
+//     _saveState(state);
+//   }
+
+//   @override
+//   void dispose() {
+//     _descriptionController.dispose();
+//     super.dispose();
+//   }
+
+//   @override
+//   Widget build(BuildContext context) {
+//     double h = MediaQuery.of(context).size.height;
+//     double w = MediaQuery.of(context).size.width;
+
+//     //06/12
+//     final String? mergedStatus =
+//         fromNotification ? routedData?.status : widget.ncStatus;
+
+//     final List<dynamic>? mergedCloseImages =
+//         fromNotification ? routedData?.closeImage : widget.closeImage;
+
+//     final String? mergedOverallRemarks =
+//         fromNotification ? routedData?.overallRemarks : widget.overallRemarks;
+
+//     final String? mergedApproverRemark =
+//         fromNotification ? routedData?.approverRemark : widget.approverRemark;
+
+//     String backendStatus = mergedStatus?.toLowerCase() ?? "";
+//     //11/12
+
+//     List<dynamic> mergedApproverImages = [];
+
+//     if (fromNotification) {
+//       mergedApproverImages = routedData?.approverImages ?? [];
+//     } else {
+//       mergedApproverImages = widget.approverImages ?? [];
+//     }
+// //======================
+
+//     bool isMaker = userType?.toLowerCase() == "maker";
+
+//     bool backendClosed = backendStatus == "close";
+
+//     return Stack(
+//       children: [
+//         Scaffold(
+//           appBar: AppBarWidget(
+//             title: widget.flagCategory?.boldRobotoTextStyle(fontSize: 20),
+//           ),
+//           body: SingleChildScrollView(
+//             padding: const EdgeInsets.all(16.0),
+//             child: Column(
+//               crossAxisAlignment: CrossAxisAlignment.start,
+//               children: [
+//                 _buildDetailRow(
+//                   "Date",
+//                   fromNotification
+//                       ? (routedData?.projectCreateDate != null &&
+//                               routedData!.projectCreateDate.isNotEmpty
+//                           ? _formatDate(DateTime.tryParse(
+//                                   routedData!.projectCreateDate) ??
+//                               DateTime.now())
+//                           : "Not Provided")
+//                       : (widget.projectCreateDate != null
+//                           ? _formatDate(widget.projectCreateDate!)
+//                           : "Not Provided"),
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Flag Category",
+//                   fromNotification
+//                       ? routedData?.flagCategory
+//                       : widget.flagCategory,
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Project Responsible",
+//                   fromNotification
+//                       ? routedData?.projectResponsible
+//                       : widget.projectResponsible,
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Project Name",
+//                   fromNotification
+//                       ? routedData?.projectInfoName
+//                       : widget.projectId,
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Tower Name",
+//                   fromNotification
+//                       ? routedData?.projectTowerName
+//                       : widget.towerId,
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Floor",
+//                   fromNotification
+//                       ? (routedData?.projectFloorName?.isNotEmpty == true
+//                           ? routedData?.projectFloorName
+//                           : "No Floor Data")
+//                       : (widget.floorId ?? "No Floor Data"),
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Flat",
+//                   fromNotification
+//                       ? (routedData?.projectFlatsName?.isNotEmpty == true
+//                           ? routedData?.projectFlatsName
+//                           : "No Flat Data")
+//                       : (widget.flatId ?? "No Flat Data"),
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Activity",
+//                   fromNotification
+//                       ? routedData?.projectActivityName
+//                       : widget.activityId,
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Activity Type",
+//                   fromNotification
+//                       ? routedData?.projectActTypeName
+//                       : widget.activityTypeId,
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Checklist Line",
+//                   fromNotification
+//                       ? routedData?.projectCheckLineName
+//                       : widget.checklistLineId,
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Custom Checklist",
+//                   fromNotification
+//                       ? (routedData?.customChecklistItem?.isNotEmpty == true
+//                           ? routedData?.customChecklistItem
+//                           : "Not Provided")
+//                       : (widget.customChecklistItem ?? "Not Provided"),
+//                 ),
+
+//                 _buildDetailRow(
+//                   "Checker Remarks",
+//                   fromNotification
+//                       ? (routedData?.description?.isNotEmpty == true
+//                           ? routedData?.description
+//                           : "Not Provided")
+//                       : (widget.initialDescription ?? "Not Provided"),
+//                 ),
+
+//                 (fromNotification
+//                         ? (routedData?.rectifiedImage != null &&
+//                             routedData!.rectifiedImage.isNotEmpty)
+//                         : (widget.rectifiedImage != null &&
+//                             widget.rectifiedImage!.isNotEmpty))
+//                     ? _buildRectifiedImages(fromNotification
+//                         ? routedData!.rectifiedImage
+//                         : widget.rectifiedImage!)
 //                     : _buildDetailRow("Image", null),
-//                 //OLD LOGIC
 
-//                 // if (isFormSubmitted) ...[
-//                 //   _buildImageDisplay("Close Image", closeImage),
-//                 // ] else ...[
-//                 //   TextField(
-//                 //     maxLines: 2,
-//                 //     decoration: InputDecoration(
-//                 //       //labelText: "Close Description",
-//                 //       labelText: "Overall Remark",
-//                 //       border: OutlineInputBorder(),
-//                 //     ),
-//                 //     onChanged: (value) => overallRemark = value,
-//                 //   ),
-//                 //   const SizedBox(height: 20),
-//                 //   _buildImagePicker("Close Image", closeImage),
-//                 // ],
-//                 //=============
-//                 //25/11
-//                 // if (isFormSubmitted) ...[
-//                 //   // _buildImageDisplay("Close Image", closeImages),
-//                 //   Column(
-//                 //     crossAxisAlignment: CrossAxisAlignment.start,
-//                 //     children: [
-//                 //       Text("Close Images",
-//                 //           style: TextStyle(
-//                 //               fontSize: 18, fontWeight: FontWeight.bold)),
-//                 //       SizedBox(height: 10),
-//                 //       Wrap(
-//                 //         spacing: 12,
-//                 //         runSpacing: 12,
-//                 //         children: closeImages.map((img) {
-//                 //           return GestureDetector(
-//                 //             onTap: () => showDialog(
-//                 //               context: context,
-//                 //               builder: (_) => Dialog(
-//                 //                 backgroundColor: Colors.black,
-//                 //                 child:
-//                 //                     InteractiveViewer(child: Image.file(img)),
-//                 //               ),
-//                 //             ),
-//                 //             child: Container(
-//                 //               width: 120,
-//                 //               height: 120,
-//                 //               decoration: BoxDecoration(
-//                 //                 borderRadius: BorderRadius.circular(10),
-//                 //                 image: DecorationImage(
-//                 //                   image: FileImage(img),
-//                 //                   fit: BoxFit.cover,
-//                 //                 ),
-//                 //               ),
-//                 //             ),
-//                 //           );
-//                 //         }).toList(),
-//                 //       ),
-//                 //     ],
-//                 //   ),
+//                 //  SHOW previous Maker images when NC is rejected by Approver
+//                 if (isMaker &&
+//                     backendStatus == "approver_reject" &&
+//                     mergedCloseImages != null &&
+//                     mergedCloseImages.isNotEmpty)
+//                   _buildBackendCloseImages(mergedCloseImages),
 
-//                 //   if (overallRemark != null && overallRemark!.isNotEmpty)
-//                 //     _buildDetailRow("Overall Remark", overallRemark),
-//                 // ]
-//                 if (isFormSubmitted) ...[
-//                   if (widget.closeImage != null &&
-//                       widget.closeImage!.isNotEmpty)
-//                     _buildBackendCloseImages(widget.closeImage!),
-//                   // if (isFormSubmitted && finalCloseImages.isNotEmpty)
-//                   //   _buildBackendCloseImages(finalCloseImages),
-
-//                   ///==============
-//                   if (overallRemark != null && overallRemark!.isNotEmpty)
-//                     _buildDetailRow("Overall Remark", overallRemark),
-//                 ] else ...[
+//                 // MAKER editable UI for open OR approver_reject
+//                 if (isMaker &&
+//                     (backendStatus == "open" ||
+//                         backendStatus == "approver_reject")) ...[
+//                   // Maker can add remark images
 //                   TextField(
 //                     maxLines: 2,
 //                     decoration: InputDecoration(
-//                       labelText: "Overall Remark",
+//                       labelText: "Maker Remarks",
 //                       border: OutlineInputBorder(),
 //                     ),
 //                     onChanged: (value) => overallRemark = value,
 //                   ),
+
 //                   const SizedBox(height: 20),
+//                   //Maker
 //                   NcImageCaptureWidget(
+//                     // title: "Rectified Images",
+//                     //17/12
+//                     title: "Maker Images",
 //                     initialImages: closeImages,
 //                     onImagesUpdated: (updatedList) {
 //                       setState(() {
@@ -1350,44 +2617,105 @@ class _GenerateNcCompleteDetailsScreenState
 //                       });
 //                     },
 //                   ),
+//                 ] else if (backendStatus == "close") ...[
+//                   // CLOSED VIEW ONLY
+
+//                   if (mergedCloseImages != null &&
+//                       mergedCloseImages!.isNotEmpty)
+//                     _buildBackendCloseImages(mergedCloseImages!),
+
+//                   if (mergedOverallRemarks != null &&
+//                       mergedOverallRemarks!.isNotEmpty)
+//                     _buildDetailRow("Maker Remarks", mergedOverallRemarks)
+//                 ] else if (backendStatus == "submit") ...[
+//                   // MAKER cannot edit after submit
+//                   _buildDetailRow("Maker Remarks", mergedOverallRemarks),
+
+//                   if (mergedCloseImages != null &&
+//                       mergedCloseImages!.isNotEmpty)
+//                     _buildBackendCloseImages(mergedCloseImages!),
 //                 ],
 
-//                 //===================>
-//                 // if (state == "close") ...[
-//                 //   if (isFormSubmitted) ...[
-//                 //     _buildDetailRow("Overall Remark", overallRemark),
-//                 //   ]
+//                 if ((mergedApproverRemark ?? _approverRemark)?.isNotEmpty ==
+//                     true)
+//                   _buildDetailRow("Approver Remarks",
+//                       mergedApproverRemark ?? _approverRemark),
 
-//                 // ],
+//                 if (mergedApproverImages.isNotEmpty)
+//                   _buildApproverImages(mergedApproverImages),
 
-//                 //25/11
-//                 // if (overallRemark != null && overallRemark!.isNotEmpty)
-//                 //   _buildDetailRow("Overall Remark", overallRemark),
+//                 if (userType?.toLowerCase() == "approver" &&
+//                     backendStatus == "submit") ...[
+//                   const SizedBox(height: 20),
+//                   TextField(
+//                     controller: _approverRemarkController,
+//                     maxLines: 2,
+//                     decoration: InputDecoration(
+//                       labelText: "Approver Remarks",
+//                       border: OutlineInputBorder(),
+//                     ),
+//                   ),
+
+//                   const SizedBox(height: 15),
+//                   ////Approver Image////
+//                   NcImageCaptureWidget(
+//                     title: "Approver Images",
+//                     initialImages: approverImages,
+//                     onImagesUpdated: (updatedList) {
+//                       setState(() {
+//                         approverImages = updatedList;
+//                       });
+//                     },
+//                   ),
+//                   const SizedBox(height: 20),
+// //=================================================>
+//                   Row(
+//                     children: [
+//                       Expanded(
+//                         child: ElevatedButton(
+//                           // onPressed: () => _handleApproveReject("approved"),
+//                           onPressed: _handleApproverClose,
+//                           style: ElevatedButton.styleFrom(
+//                             backgroundColor: Colors.green,
+//                             padding: EdgeInsets.symmetric(vertical: 14),
+//                           ),
+//                           child: const Text("Close"),
+//                         ),
+//                       ),
+//                       const SizedBox(width: 12),
+//                       Expanded(
+//                         child: ElevatedButton(
+//                           onPressed: () => _handleApproveReject("rejected"),
+//                           style: ElevatedButton.styleFrom(
+//                             backgroundColor: Colors.red,
+//                             padding: EdgeInsets.symmetric(vertical: 14),
+//                           ),
+//                           child: const Text("Reject"),
+//                         ),
+//                       ),
+//                     ],
+//                   ),
+//                 ],
 //               ],
 //             ),
 //           ),
-//           floatingActionButton: isFormSubmitted
-//               ? null
-//               : SpeedDial(
-//                   icon: state == "open" ? Icons.open_in_new : Icons.close,
-//                   backgroundColor: Colors.green,
-//                   children: [
-//                     SpeedDialChild(
-//                       label: 'Open',
-//                       onTap: () {
-//                         _toggleState();
-//                         _showSnackbar("State changed to Open.");
-//                       },
-//                     ),
-//                     SpeedDialChild(
-//                       label: 'Close',
-//                       onTap: () {
-//                         if (state == "close") _submitForm();
-//                       },
-//                     ),
-//                   ],
-//                 ),
-//           // ); Scaffold previous
+//           floatingActionButton: () {
+//             if (!isMaker) return null;
+
+//             if (backendStatus == "close") return null;
+//             if (backendStatus == "submit") return null;
+//             if (backendStatus == "open" || backendStatus == "approver_reject") {
+//               return FloatingActionButton(
+//                 backgroundColor: Colors.green,
+//                 child: const Icon(Icons.close),
+//                 onPressed: () {
+//                   state = "close";
+//                   _submitForm();
+//                 },
+//               );
+//             }
+//             return null;
+//           }(),
 //         ),
 //         if (isLoading)
 //           Positioned(
@@ -1421,233 +2749,176 @@ class _GenerateNcCompleteDetailsScreenState
 //     );
 //   }
 
-// //Fetch close image from backend 25/11
+//   // Robust backend close images renderer
 //   Widget _buildBackendCloseImages(List<dynamic> closeImages) {
 //     const String baseUrl = "http://157.245.102.113:8069";
 
 //     return Column(
 //       crossAxisAlignment: CrossAxisAlignment.start,
 //       children: [
-//         Text("Close Images",
+//         Text("Maker Images",
 //             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
 //         SizedBox(height: 10),
 //         Wrap(
 //           spacing: 12,
 //           runSpacing: 12,
 //           children: closeImages.map((img) {
-//             final urlPath = img["url"] ?? "";
-//             final fullUrl =
-//                 urlPath.startsWith("http") ? urlPath : "$baseUrl$urlPath";
+//             // CASE A: img is a Map and contains 'url' key (your terminal shows this)
+//             if (img is Map && img.containsKey("url")) {
+//               final urlPath = (img["url"] ?? '').toString();
+//               final fullUrl =
+//                   urlPath.startsWith("http") ? urlPath : "$baseUrl$urlPath";
+//               return _imageBox(fullUrl);
+//             }
 
-//             return GestureDetector(
-//               onTap: () => showDialog(
-//                 context: context,
-//                 builder: (_) => Dialog(
-//                   backgroundColor: Colors.black,
-//                   insetPadding: EdgeInsets.zero,
-//                   child: InteractiveViewer(
-//                     child: Image.network(
-//                       fullUrl,
-//                       fit: BoxFit.contain,
-//                     ),
-//                   ),
-//                 ),
-//               ),
-//               child: Container(
-//                 width: 120,
-//                 height: 120,
-//                 decoration: BoxDecoration(
-//                   borderRadius: BorderRadius.circular(10),
-//                   image: DecorationImage(
-//                     image: NetworkImage(fullUrl),
-//                     fit: BoxFit.cover,
-//                   ),
-//                 ),
-//               ),
-//             );
+//             // CASE B: img is a String and starts with "/web/" or "http"
+//             if (img is String) {
+//               final s = img;
+//               if (s.startsWith("/web/")) {
+//                 final fullUrl = "$baseUrl$s";
+//                 return _imageBox(fullUrl);
+//               } else if (s.startsWith("http")) {
+//                 return _imageBox(s);
+//               } else if (s.startsWith("data:image")) {
+//                 try {
+//                   final base64Str = s.split(",").last;
+//                   final bytes = base64Decode(base64Str);
+//                   return _base64Box(bytes);
+//                 } catch (e) {
+//                   return _invalidBox();
+//                 }
+//               }
+//             }
+
+//             // Fallback: unknown format
+//             return _invalidBox();
 //           }).toList(),
 //         ),
 //       ],
 //     );
 //   }
 
-//   // Widget _buildBackendCloseImages(List<CloseImageModel> closeImages) {
-//   //   const String baseUrl = "http://157.245.102.113:8069";
-
-//   //   return Column(
-//   //     crossAxisAlignment: CrossAxisAlignment.start,
-//   //     children: [
-//   //       Text("Close Images",
-//   //           style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-//   //       SizedBox(height: 10),
-//   //       Wrap(
-//   //         spacing: 12,
-//   //         runSpacing: 12,
-//   //         children: closeImages.map((CloseImageModel img) {
-//   //           final fullUrl =
-//   //               img.url.startsWith("http") ? img.url : "$baseUrl${img.url}";
-
-//   //           return GestureDetector(
-//   //             onTap: () => showDialog(
-//   //               context: context,
-//   //               builder: (_) => Dialog(
-//   //                 backgroundColor: Colors.black,
-//   //                 insetPadding: EdgeInsets.zero,
-//   //                 child: InteractiveViewer(
-//   //                   child: Image.network(
-//   //                     fullUrl,
-//   //                     fit: BoxFit.contain,
-//   //                   ),
-//   //                 ),
-//   //               ),
+//   // Widget _imageBox(String fullUrl) {
+//   //   return GestureDetector(
+//   //     onTap: () => showDialog(
+//   //       context: context,
+//   //       builder: (_) => Dialog(
+//   //         backgroundColor: Colors.black,
+//   //         insetPadding: EdgeInsets.zero,
+//   //         child: InteractiveViewer(
+//   //           child: Image.network(
+//   //             fullUrl,
+//   //             fit: BoxFit.contain,
+//   //             loadingBuilder: (ctx, child, progress) {
+//   //               if (progress == null) return child;
+//   //               return const Center(child: CircularProgressIndicator());
+//   //             },
+//   //             errorBuilder: (_, __, ___) => const Center(
+//   //               child: Icon(Icons.broken_image, color: Colors.white, size: 60),
 //   //             ),
-//   //             child: Container(
-//   //               width: 120,
-//   //               height: 120,
-//   //               decoration: BoxDecoration(
-//   //                 borderRadius: BorderRadius.circular(10),
-//   //                 image: DecorationImage(
-//   //                   image: NetworkImage(fullUrl),
-//   //                   fit: BoxFit.cover,
-//   //                 ),
-//   //               ),
-//   //             ),
-//   //           );
-//   //         }).toList(),
+//   //           ),
+//   //         ),
 //   //       ),
-//   //     ],
-//   //   );
-//   // }
-
-//   // Widget _buildImageDisplay(String label, File? imageFile) {
-//   //   if (imageFile == null) return const Text("No image available.");
-//   //   return Padding(
-//   //     padding: const EdgeInsets.symmetric(vertical: 12.0),
-//   //     child: Column(
-//   //       crossAxisAlignment: CrossAxisAlignment.start,
-//   //       children: [
-//   //         Text(
-//   //           label,
-//   //           style: const TextStyle(
-//   //             fontWeight: FontWeight.bold,
-//   //             fontSize: 18.0,
-//   //             color: Colors.black87,
-//   //           ),
+//   //     ),
+//   //     child: Container(
+//   //       width: 120,
+//   //       height: 120,
+//   //       decoration: BoxDecoration(
+//   //         borderRadius: BorderRadius.circular(10),
+//   //         image: DecorationImage(
+//   //           image: NetworkImage(fullUrl),
+//   //           fit: BoxFit.cover,
 //   //         ),
-//   //         const SizedBox(height: 4.0),
-//   //         GestureDetector(
-//   //           onTap: () => _viewImageFullScreen(imageFile),
-//   //           child: Container(
-//   //             height: 200,
-//   //             width: double.infinity,
-//   //             decoration: BoxDecoration(
-//   //               borderRadius: BorderRadius.circular(8.0),
-//   //               border: Border.all(color: Colors.grey[400]!),
-//   //             ),
-//   //             child: ClipRRect(
-//   //               borderRadius: BorderRadius.circular(8.0),
-//   //               child: Image.file(
-//   //                 imageFile,
-//   //                 fit: BoxFit.cover,
-//   //               ),
-//   //             ),
-//   //           ),
-//   //         ),
-//   //       ],
+//   //       ),
 //   //     ),
 //   //   );
 //   // }
+//   //17/12
+//   Widget _imageBox(String fullUrl) {
+//     return GestureDetector(
+//       onTap: () => showDialog(
+//         context: context,
+//         builder: (_) => Dialog(
+//           backgroundColor: Colors.black,
+//           insetPadding: EdgeInsets.zero,
+//           child: Stack(
+//             children: [
+//               InteractiveViewer(
+//                 child: Center(
+//                   child: Image.network(
+//                     fullUrl,
+//                     fit: BoxFit.contain,
+//                     loadingBuilder: (ctx, child, progress) {
+//                       if (progress == null) return child;
+//                       return const Center(child: CircularProgressIndicator());
+//                     },
+//                     errorBuilder: (_, __, ___) => const Center(
+//                       child: Icon(
+//                         Icons.broken_image,
+//                         color: Colors.white,
+//                         size: 60,
+//                       ),
+//                     ),
+//                   ),
+//                 ),
+//               ),
 
-//   // Widget _buildImagePicker(String label, File? imageFile) {
-//   //   return Column(
-//   //     crossAxisAlignment: CrossAxisAlignment.start,
-//   //     children: [
-//   //       Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
-//   //       const SizedBox(height: 8),
+//               // ❌ CLOSE ICON (TOP RIGHT)
+//               Positioned(
+//                 top: 40,
+//                 right: 20,
+//                 child: IconButton(
+//                   icon: const Icon(
+//                     Icons.close,
+//                     color: Colors.white,
+//                     size: 30,
+//                   ),
+//                   onPressed: () => Navigator.pop(context),
+//                 ),
+//               ),
+//             ],
+//           ),
+//         ),
+//       ),
+//       child: Container(
+//         width: 120,
+//         height: 120,
+//         decoration: BoxDecoration(
+//           borderRadius: BorderRadius.circular(10),
+//           image: DecorationImage(
+//             image: NetworkImage(fullUrl),
+//             fit: BoxFit.cover,
+//           ),
+//         ),
+//       ),
+//     );
+//   }
+// //=======================
 
-//   //       //ADD DELETE ICON FOR CLOSE IMAGE 17/11
-//   //       if (imageFile != null)
-//   //         Stack(
-//   //           children: [
-//   //             GestureDetector(
-//   //               onTap: () => _viewImageFullScreen(imageFile),
-//   //               child: Container(
-//   //                 height: 200,
-//   //                 width: double.infinity,
-//   //                 decoration: BoxDecoration(
-//   //                   borderRadius: BorderRadius.circular(12.0),
-//   //                   border: Border.all(color: Colors.grey[400]!),
-//   //                   boxShadow: [
-//   //                     BoxShadow(
-//   //                       color: Colors.grey.withOpacity(0.3),
-//   //                       blurRadius: 5,
-//   //                       offset: const Offset(0, 3),
-//   //                     ),
-//   //                   ],
-//   //                 ),
-//   //                 child: ClipRRect(
-//   //                   borderRadius: BorderRadius.circular(12.0),
-//   //                   child: Image.file(
-//   //                     imageFile,
-//   //                     fit: BoxFit.cover,
-//   //                   ),
-//   //                 ),
-//   //               ),
-//   //             ),
+//   Widget _base64Box(Uint8List imgBytes) {
+//     return Container(
+//       width: 120,
+//       height: 120,
+//       decoration: BoxDecoration(
+//         borderRadius: BorderRadius.circular(10),
+//         image: DecorationImage(
+//           image: MemoryImage(imgBytes),
+//           fit: BoxFit.cover,
+//         ),
+//       ),
+//     );
+//   }
 
-//   //             // 🟥 Delete Icon (top-right corner)
-//   //             Positioned(
-//   //               right: 10,
-//   //               top: 10,
-//   //               child: GestureDetector(
-//   //                 onTap: () {
-//   //                   setState(() {
-//   //                     closeImage = null; // Remove the image
-//   //                   });
-//   //                   _showSnackbar("Close image deleted.", isSuccess: true);
-//   //                 },
-//   //                 child: CircleAvatar(
-//   //                   radius: 16,
-//   //                   backgroundColor: Colors.redAccent,
-//   //                   child:
-//   //                       const Icon(Icons.close, color: Colors.white, size: 18),
-//   //                 ),
-//   //               ),
-//   //             ),
-//   //           ],
-//   //         ),
-//   //       //=============>
-//   //       if (imageFile == null) const Text("No image selected."),
-//   //       const SizedBox(height: 8),
-//   //       Row(
-//   //         children: [
-//   //           ElevatedButton(
-//   //             onPressed: () => _pickImage(ImageSource.camera),
-//   //             style: ElevatedButton.styleFrom(
-//   //               backgroundColor: Colors.black54,
-//   //             ),
-//   //             child: const Text(
-//   //               "Capture",
-//   //               style: TextStyle(color: Colors.white),
-//   //             ),
-//   //           ),
-//   //           const SizedBox(width: 8),
-//   //           ElevatedButton(
-//   //             onPressed: () => _pickImage(ImageSource.gallery),
-//   //             style: ElevatedButton.styleFrom(
-//   //               backgroundColor: Colors.black54,
-//   //             ),
-//   //             child: const Text(
-//   //               "Select",
-//   //               style: TextStyle(color: Colors.white),
-//   //             ),
-//   //           ),
-//   //         ],
-//   //       ),
-//   //     ],
-//   //   );
-//   // }
+//   Widget _invalidBox() {
+//     return Container(
+//       width: 120,
+//       height: 120,
+//       color: Colors.grey[200],
+//       child: const Center(child: Icon(Icons.broken_image)),
+//     );
+//   }
 
+// //Checker image
 //   Widget _buildDetailRow(String label, String? value) {
 //     if (label == "Image" && value != null && value.isNotEmpty) {
 //       try {
@@ -1693,7 +2964,7 @@ class _GenerateNcCompleteDetailsScreenState
 //           ),
 //         );
 //       }
-//     } else if (label == "Close Image" && value != null && value.isNotEmpty) {
+//     } else if (label == "Maker Images" && value != null && value.isNotEmpty) {
 //       try {
 //         Uint8List decodedImage = base64Decode(value);
 //         return Padding(
@@ -1732,7 +3003,7 @@ class _GenerateNcCompleteDetailsScreenState
 //         return Padding(
 //           padding: const EdgeInsets.symmetric(vertical: 12.0),
 //           child: Text(
-//             "Failed to load close image.",
+//             "Failed to load Maker images.",
 //             style: TextStyle(color: Colors.red, fontSize: 16.0),
 //           ),
 //         );
@@ -1792,14 +3063,14 @@ class _GenerateNcCompleteDetailsScreenState
 //         crossAxisAlignment: CrossAxisAlignment.start,
 //         children: [
 //           const Text(
-//             "Images",
+//             "Checker Images",
 //             style: TextStyle(
 //               fontWeight: FontWeight.bold,
 //               fontSize: 18.0,
 //               color: Colors.black87,
 //             ),
 //           ),
-//           const SizedBox(height: 8.0),
+//           const SizedBox(height: 8),
 //           Wrap(
 //             spacing: 8,
 //             runSpacing: 8,
@@ -1874,7 +3145,147 @@ class _GenerateNcCompleteDetailsScreenState
 //     );
 //   }
 
+//   // Widget _buildApproverImages(List<dynamic> images) {
+//   //   const String baseUrl = "http://157.245.102.113:8069";
+
+//   //   return Column(
+//   //     crossAxisAlignment: CrossAxisAlignment.start,
+//   //     children: [
+//   //       const Text(
+//   //         "Approver Images",
+//   //         style: TextStyle(
+//   //           fontWeight: FontWeight.bold,
+//   //           fontSize: 18,
+//   //           color: Colors.black87,
+//   //         ),
+//   //       ),
+//   //       const SizedBox(height: 10),
+//   //       Wrap(
+//   //         spacing: 10,
+//   //         children: images.map((img) {
+//   //           if (img is Map && img.containsKey("url")) {
+//   //             final urlPath = img["url"];
+//   //             final fullUrl =
+//   //                 urlPath.startsWith("http") ? urlPath : "$baseUrl$urlPath";
+
+//   //             return GestureDetector(
+//   //               onTap: () {
+//   //                 showDialog(
+//   //                   context: context,
+//   //                   builder: (_) => Dialog(
+//   //                     backgroundColor: Colors.black,
+//   //                     child: InteractiveViewer(
+//   //                       child: Image.network(fullUrl),
+//   //                     ),
+//   //                   ),
+//   //                 );
+//   //               },
+//   //               child: Container(
+//   //                 width: 120,
+//   //                 height: 120,
+//   //                 decoration: BoxDecoration(
+//   //                   borderRadius: BorderRadius.circular(10),
+//   //                   image: DecorationImage(
+//   //                     image: NetworkImage(fullUrl),
+//   //                     fit: BoxFit.cover,
+//   //                   ),
+//   //                 ),
+//   //               ),
+//   //             );
+//   //           }
+
+//   //           return _invalidBox();
+//   //         }).toList(),
+//   //       )
+//   //     ],
+//   //   );
+//   // }
+//   //Approver images updated 17/12 add close icon when view approver added image
+//   Widget _buildApproverImages(List<dynamic> images) {
+//     const String baseUrl = "http://157.245.102.113:8069";
+
+//     return Column(
+//       crossAxisAlignment: CrossAxisAlignment.start,
+//       children: [
+//         const Text(
+//           "Approver Images",
+//           style: TextStyle(
+//             fontWeight: FontWeight.bold,
+//             fontSize: 18,
+//             color: Colors.black87,
+//           ),
+//         ),
+//         const SizedBox(height: 10),
+//         Wrap(
+//           spacing: 10,
+//           children: images.map((img) {
+//             if (img is Map && img.containsKey("url")) {
+//               final urlPath = img["url"];
+//               final fullUrl =
+//                   urlPath.startsWith("http") ? urlPath : "$baseUrl$urlPath";
+
+//               return GestureDetector(
+//                 onTap: () {
+//                   showDialog(
+//                     context: context,
+//                     builder: (_) => Dialog(
+//                       backgroundColor: Colors.black,
+//                       insetPadding: EdgeInsets.zero,
+//                       child: Stack(
+//                         children: [
+//                           InteractiveViewer(
+//                             child: Center(
+//                               child: Image.network(
+//                                 fullUrl,
+//                                 fit: BoxFit.contain,
+//                               ),
+//                             ),
+//                           ),
+
+//                           //  CLOSE ICON
+//                           Positioned(
+//                             top: 40,
+//                             right: 20,
+//                             child: IconButton(
+//                               icon: const Icon(
+//                                 Icons.close,
+//                                 color: Colors.white,
+//                                 size: 30,
+//                               ),
+//                               onPressed: () => Navigator.pop(context),
+//                             ),
+//                           ),
+//                         ],
+//                       ),
+//                     ),
+//                   );
+//                 },
+//                 child: Container(
+//                   width: 120,
+//                   height: 120,
+//                   decoration: BoxDecoration(
+//                     borderRadius: BorderRadius.circular(10),
+//                     image: DecorationImage(
+//                       image: NetworkImage(fullUrl),
+//                       fit: BoxFit.cover,
+//                     ),
+//                   ),
+//                 ),
+//               );
+//             }
+
+//             return _invalidBox();
+//           }).toList(),
+//         )
+//       ],
+//     );
+//   }
+// //=======================
+
 //   String _formatDate(DateTime date) {
 //     return '${date.day}-${date.month}-${date.year}';
 //   }
 // }
+
+
+

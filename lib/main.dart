@@ -23,13 +23,15 @@ void main() async {
     // Get.to(() => const HomeScreen());
     print('event----------- ${event}');
 
-    debugPrint("NOTIFICATION :::::::::: ${event.notification.notificationId}"); //
+    debugPrint(
+        "NOTIFICATION :::::::::: ${event.notification.notificationId}"); //
     debugPrint("TITLE :::::::::: ${event.notification.title}");
     debugPrint("BODY :::::::::: ${event.notification.body}");
   });
 
   OneSignal.Notifications.addForegroundWillDisplayListener((event) {
-    print('NOTIFICATION WILL DISPLAY LISTENER CALLED WITH: ${event.notification.jsonRepresentation()}'); //
+    print(
+        'NOTIFICATION WILL DISPLAY LISTENER CALLED WITH: ${event.notification.jsonRepresentation()}'); //
 
     /// Display Notification, preventDefault to not display
     // event.preventDefault();

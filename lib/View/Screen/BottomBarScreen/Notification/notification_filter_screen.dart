@@ -268,79 +268,7 @@ class _NotificationFilterScreenState extends State<NotificationFilterScreen> {
                             ).paddingOnly(bottom: h * 0.02),
                           ),
 
-                          // Row(
-                          //   mainAxisAlignment: MainAxisAlignment.center,
-                          //   children: [
-                          //     GestureDetector(
-                          //       onTap: () {
-                          //         if (controller.selectedProject == null) {
-                          //           errorSnackBar("Required",
-                          //               'Please Select Project first');
-                          //         } else {
-                          //           controller.selectInspectionStatus(0);
-                          //         }
-                          //       },
-                          //       child: Container(
-                          //         height: Responsive.isDesktop(context)
-                          //             ? h * 0.068
-                          //             : h * 0.048,
-                          //         width: w * 0.43,
-                          //         decoration: BoxDecoration(
-                          //           color: controller.selectStatus == 0
-                          //               ? appColor
-                          //               : containerColor,
-                          //           borderRadius: const BorderRadius.only(
-                          //             topLeft: Radius.circular(10),
-                          //             bottomLeft: Radius.circular(10),
-                          //           ),
-                          //         ),
-                          //         child: Center(
-                          //           child: AppString.pending
-                          //               .boldRobotoTextStyle(
-                          //                   fontSize: 16,
-                          //                   fontColor:
-                          //                       controller.selectStatus == 0
-                          //                           ? backGroundColor
-                          //                           : Colors.black),
-                          //         ),
-                          //       ),
-                          //     ),
-                          //     GestureDetector(
-                          //       onTap: () {
-                          //         if (controller.selectedProject == null) {
-                          //           errorSnackBar("Required",
-                          //               'Please Select Project first');
-                          //         } else {
-                          //           controller.selectInspectionStatus(1);
-                          //         }
-                          //       },
-                          //       child: Container(
-                          //         height: Responsive.isDesktop(context)
-                          //             ? h * 0.068
-                          //             : h * 0.048,
-                          //         width: w * 0.43,
-                          //         decoration: BoxDecoration(
-                          //           borderRadius: const BorderRadius.only(
-                          //             topRight: Radius.circular(10),
-                          //             bottomRight: Radius.circular(10),
-                          //           ),
-                          //           color: controller.selectStatus == 1
-                          //               ? appColor
-                          //               : containerColor,
-                          //         ),
-                          //         child: Center(
-                          //           child: AppString.completed
-                          //               .boldRobotoTextStyle(
-                          //                   fontSize: 16,
-                          //                   fontColor:
-                          //                       controller.selectStatus == 1
-                          //                           ? backGroundColor
-                          //                           : Colors.black),
-                          //         ),
-                          //       ),
-                          //     ),
-                          //   ],
-                          // ),
+                         
                           const Spacer(),
                           Row(
                             children: [
@@ -365,8 +293,7 @@ class _NotificationFilterScreenState extends State<NotificationFilterScreen> {
                                   onPressed: () {
                                     controller.applyFilter();
 
-                                    /// Apply Filter
-                                    //   controller.applyFilter();
+                                    
                                   },
                                   color: appColor,
                                   height: Responsive.isDesktop(context) ? h * 0.078 : h * 0.058,
@@ -384,29 +311,7 @@ class _NotificationFilterScreenState extends State<NotificationFilterScreen> {
                       ),
                     ),
 
-                    /// Show Circular
-                    // controller.getTowerNCApiResponse.status == Status.LOADING ||
-                    //         controller.getFlatNcApiResponse.status ==
-                    //             Status.LOADING ||
-                    //         controller.getFloorNCApiResponse.status ==
-                    //             Status.LOADING ||
-                    //         controller.getFloorAcNCApiResponse.status ==
-                    //             Status.LOADING ||
-                    //         controller.getFloorAcTypeNCApiResponse.status ==
-                    //             Status.LOADING ||
-                    //         controller.getFloorChecklistNCApiResponse.status ==
-                    //             Status.LOADING ||
-                    //         controller.getFlatAcNCApiResponse.status ==
-                    //             Status.LOADING ||
-                    //         controller.getFlatAcTypeNCApiResponse.status ==
-                    //             Status.LOADING ||
-                    //         controller.getFlatChecklistNcApiResponse.status ==
-                    //             Status.LOADING
-                    //     ? Container(
-                    //         color: Colors.grey.withOpacity(0.2),
-                    //         child: showCircular(),
-                    //       )
-                    //     : const SizedBox()
+                   
                   ],
                 );
               },

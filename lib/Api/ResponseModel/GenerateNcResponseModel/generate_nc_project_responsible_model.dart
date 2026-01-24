@@ -8,8 +8,7 @@ class GenerateNcProjectResponsibleTypeResponseModel {
   factory GenerateNcProjectResponsibleTypeResponseModel.fromJson(
       Map<String, dynamic> json) {
     var status = json['status'] as String;
-    var list = json['responsibles']
-        as List<dynamic>; 
+    var list = json['responsibles'] as List<dynamic>;
     List<NcGenerateProjectResponsible> partner_data =
         list.map((i) => NcGenerateProjectResponsible.fromJson(i)).toList();
 

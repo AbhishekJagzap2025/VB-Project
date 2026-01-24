@@ -682,10 +682,13 @@ class _NcDetailsScreenState extends State<NcDetailsScreen> {
                               bottomRight: Radius.circular(25),
                             ),
                             child: networkImageShimmer(
-                                h: h * 0.33,
-                                radius: 0,
-                                w: w,
-                                url: controller.projectImage),
+                              h: h * 0.33,
+                              radius: 0,
+                              w: w,
+                              //url: controller.projectImage
+                              //16/12
+                              url: controller.projectImage ?? "",
+                            ),
                           ),
                         ),
                         Positioned(
@@ -706,8 +709,11 @@ class _NcDetailsScreenState extends State<NcDetailsScreen> {
                                 Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    controller.projectName
+                                    //16/12 add null check !
+                                    controller.projectName!
                                         .boldRobotoTextStyle(fontSize: 16),
+                                        //22/12
+                                        
                                     (h * 0.005).addHSpace(),
                                     SizedBox(
                                       width: w * 0.42,
@@ -774,57 +780,39 @@ class _NcDetailsScreenState extends State<NcDetailsScreen> {
 
                       List<Map<String, dynamic>> data = [];
 
+                      //08/12
                       // if (userType == "maker") {
-                      //   // Maker cards ONLY
-                      //   data = [
-                      //     {
-                      //       "title": "Pending NC",
-                      //       //"value": "${controller.ncModel.pending ?? 0}",
-                      //       "value": "12",
-                      //       "color": redColor,
-                      //       "type": "pending",
-                      //     },
-                      //     {
-                      //       "title": "Completed NC",
-                      //       //"value": "${controller.ncModel.completed ?? 0}",
-                      //       "value": "8",
-                      //       "color": greenColor,
-                      //       "type": "completed",
-                      //     },
-                      //   ];
-                      // }
-                      if (userType == "maker") {
-                        data = []; // maker will see no cards
-                      } else {
-                        // Existing cards for checker/approver
-                        data = [
-                          {
-                            "title": AppString.totalNc,
-                            "value": '${controller.ncModel.totalNc}',
-                            "color": blackColor
-                          },
-                          {
-                            "title": AppString.yellowCard,
-                            "value": '${controller.ncModel.yellow}',
-                            "color": Colors.yellow,
-                          },
-                          {
-                            "title": AppString.orangeCard,
-                            "value": '${controller.ncModel.orange}',
-                            "color": orangeColor
-                          },
-                          {
-                            "title": AppString.redCard,
-                            "value": '${controller.ncModel.red}',
-                            "color": redColor
-                          },
-                          {
-                            "title": AppString.greenCard,
-                            "value": '${controller.ncModel.green}',
-                            "color": greenColor
-                          },
-                        ];
-                      }
+                      //   data = []; // maker will see no cards
+                      // } else {
+                      // Existing cards for checker/approver
+                      data = [
+                        {
+                          "title": AppString.totalNc,
+                          "value": '${controller.ncModel.totalNc}',
+                          "color": blackColor
+                        },
+                        {
+                          "title": AppString.yellowCard,
+                          "value": '${controller.ncModel.yellow}',
+                          "color": Colors.yellow,
+                        },
+                        {
+                          "title": AppString.orangeCard,
+                          "value": '${controller.ncModel.orange}',
+                          "color": orangeColor
+                        },
+                        {
+                          "title": AppString.redCard,
+                          "value": '${controller.ncModel.red}',
+                          "color": redColor
+                        },
+                        {
+                          "title": AppString.greenCard,
+                          "value": '${controller.ncModel.green}',
+                          "color": greenColor
+                        },
+                      ];
+                      //  }
 
                       return Padding(
                         padding: EdgeInsets.symmetric(horizontal: w * 0.06),
@@ -833,15 +821,16 @@ class _NcDetailsScreenState extends State<NcDetailsScreen> {
                             (h * 0.097).addHSpace(),
 
                             // Search bar ONLY for checker/approver
-                            if (userType != "maker")
-                              SearchAndFilterRow(
-                                controller: controller.searchController,
-                                hintText: AppString.searchParameter,
-                                onChanged: (p0) => setState(() {}),
-                                onTap: () {
-                                  Get.toNamed(Routes.filterScreen);
-                                },
-                              ),
+                            //08/12
+                            // if (userType != "maker")
+                            SearchAndFilterRow(
+                              controller: controller.searchController,
+                              hintText: AppString.searchParameter,
+                              onChanged: (p0) => setState(() {}),
+                              onTap: () {
+                                Get.toNamed(Routes.filterScreen);
+                              },
+                            ),
                             //Adding space
                             if (userType != "maker" &&
                                 controller.filterIndex != 0)

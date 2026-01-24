@@ -92,6 +92,10 @@ class ApiRouts {
   static String ncfetchalldata = '$baseUrl/api/nc/fetch_all';
   static String ncprojectresponsiblelist = '$baseUrl/api/users/list';
   static String ncclosestate = '$baseUrl/api/nc/submit';
+  //27/11
+  static String approverRejectNc = '$baseUrl/api/approver/nc/reject';
+  //28//11
+  static String approverCloseNc = '$baseUrl/api/approver/nc/close';
 
 //// nc routing through notifcation
   static String ncRoutingThroughNotification = '$baseUrl/api/nc/fetch';
